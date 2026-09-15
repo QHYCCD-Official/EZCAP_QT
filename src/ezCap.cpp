@@ -10478,7 +10478,12 @@ void ExecutePlanTable::run()
                     }
 
                     //-----------------------------exposure time setting-----------------------------
-                    if (c_exp >= 1000)
+                    if(c_exp >= 1200000)
+                    {
+                        managerMenu->ui->comBoxSingleUnit->setCurrentText("20~180 min");
+                        managerMenu->ui->hSlider_exposure_capture->setValue(c_exp/1000/60);
+                    }
+                    else if (c_exp >= 1000)
                     {
                         managerMenu->ui->comBoxSingleUnit->setCurrentText("1~1200 s");
                         managerMenu->ui->hSlider_exposure_capture->setValue(c_exp/1000);

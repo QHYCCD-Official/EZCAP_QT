@@ -55,7 +55,7 @@ CameraChooser::~CameraChooser()
 /**
  * @brief CameraChooser::on_coBox_cameraChooser_currentIndexChanged        
  */
-void CameraChooser::on_coBox_cameraChooser_currentIndexChanged(const QString &arg1)
+void CameraChooser::on_coBox_cameraChooser_currentTextChanged(const QString &arg1)
 {
     if(arg1 == "")//No Camera
     {

@@ -20,7 +20,7 @@ public:
     ~CameraChooser();
 
 private slots:
-    void on_coBox_cameraChooser_currentIndexChanged(const QString &arg1);
+    void on_coBox_cameraChooser_currentTextChanged(const QString &arg1);
 
     void on_cancelBtn_cameraChooser_clicked();
 

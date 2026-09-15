@@ -211,6 +211,65 @@ void gpsTool::on_comBox_GPSOnOff_currentTextChanged(const QString &arg1)
         ui->spBox_GPSEnd2->blockSignals(false);
         ui->spBox_GPSEnd1->blockSignals(false);
     }
+    else if(ix.CamID.contains("QHY992E"))
+    {
+
+        vPosB = 0;
+        if(ix.Bits == 16)
+        {
+            vPosA = 352;
+        }
+
+        ui->spBox_GPSStart8->blockSignals(true);
+        ui->spBox_GPSStart7->blockSignals(true);
+        ui->spBox_GPSStart6->blockSignals(true);
+        ui->spBox_GPSStart5->blockSignals(true);
+        ui->spBox_GPSStart4->blockSignals(true);
+        ui->spBox_GPSStart3->blockSignals(true);
+        ui->spBox_GPSStart2->blockSignals(true);
+        ui->spBox_GPSStart1->blockSignals(true);
+        ui->spBox_GPSStart8->setValue(0);
+        ui->spBox_GPSStart7->setValue(0);
+        ui->spBox_GPSStart6->setValue(0);
+        ui->spBox_GPSStart5->setValue(0);
+        ui->spBox_GPSStart4->setValue(vPosB / 1000);
+        ui->spBox_GPSStart3->setValue((vPosB % 1000) / 100);
+        ui->spBox_GPSStart2->setValue((vPosB % 100) / 10);
+        ui->spBox_GPSStart1->setValue(vPosB % 10);
+        ui->spBox_GPSStart8->blockSignals(false);
+        ui->spBox_GPSStart7->blockSignals(false);
+        ui->spBox_GPSStart6->blockSignals(false);
+        ui->spBox_GPSStart5->blockSignals(false);
+        ui->spBox_GPSStart4->blockSignals(false);
+        ui->spBox_GPSStart3->blockSignals(false);
+        ui->spBox_GPSStart2->blockSignals(false);
+        ui->spBox_GPSStart1->blockSignals(false);
+
+        ui->spBox_GPSEnd8->blockSignals(true);
+        ui->spBox_GPSEnd7->blockSignals(true);
+        ui->spBox_GPSEnd6->blockSignals(true);
+        ui->spBox_GPSEnd5->blockSignals(true);
+        ui->spBox_GPSEnd4->blockSignals(true);
+        ui->spBox_GPSEnd3->blockSignals(true);
+        ui->spBox_GPSEnd2->blockSignals(true);
+        ui->spBox_GPSEnd1->blockSignals(true);
+        ui->spBox_GPSEnd8->setValue(0);
+        ui->spBox_GPSEnd7->setValue(0);
+        ui->spBox_GPSEnd6->setValue(0);
+        ui->spBox_GPSEnd5->setValue(0);
+        ui->spBox_GPSEnd4->setValue(vPosA / 1000);
+        ui->spBox_GPSEnd3->setValue((vPosA % 1000) / 100);
+        ui->spBox_GPSEnd2->setValue((vPosA % 100) / 10);
+        ui->spBox_GPSEnd1->setValue(vPosA % 10);
+        ui->spBox_GPSEnd8->blockSignals(false);
+        ui->spBox_GPSEnd7->blockSignals(false);
+        ui->spBox_GPSEnd6->blockSignals(false);
+        ui->spBox_GPSEnd5->blockSignals(false);
+        ui->spBox_GPSEnd4->blockSignals(false);
+        ui->spBox_GPSEnd3->blockSignals(false);
+        ui->spBox_GPSEnd2->blockSignals(false);
+        ui->spBox_GPSEnd1->blockSignals(false);
+    }
     else
     {
         vPosB = static_cast<uint32_t>(ui->spBox_GPSStart9->value()) * 100000000 +
