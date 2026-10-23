@@ -20,8 +20,8 @@ public:
     void loadCSV(QString fileName);
     void FITRead(QString nameStr, long length, unsigned char *Buf);
     int FITRead_Common(QString filename, uint32_t *ImgW, uint32_t *ImgH, uint32_t *ImgB, uint32_t *ImgC, uint8_t *ImgData);
-    void FITWrite(QString nameStr,unsigned char *Buf);
-    void FITwrite_Common(QString filename, int ImageWidth, int ImageHeight, unsigned char *Buf);
+    bool FITWrite(QString nameStr,unsigned char *Buf);
+    bool FITwrite_Common(QString filename, int ImageWidth, int ImageHeight, unsigned char *Buf);
     void FITwrite_Live(QString filename, int ImageWidth, int ImageHeight, int ImageBpp, int ImageChannel, unsigned char *Buf);
 
     void initFitHeader();

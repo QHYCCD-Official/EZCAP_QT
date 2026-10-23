@@ -64,6 +64,7 @@ set(SOURCES
     src/pixelMagnifier.cpp
     src/toolBurst.cpp
     src/threadBurstCapture.cpp
+    src/tools/upgrade/upgradeCenter.cpp
     )
 #qt5_generate_moc(${SOURCES} TARGET QCAP)
 qt5_wrap_ui(SOURCES
@@ -89,6 +90,7 @@ qt5_wrap_ui(SOURCES
     ui/frameToolCal.ui
     ui/technicalsupport.ui
     ui/otherCameraSetup.ui
+    ui/upgradeCenter.ui
     )
 qt5_wrap_cpp(SOURCES
     include/about.h
@@ -131,6 +133,7 @@ qt5_wrap_cpp(SOURCES
     include/mcpIpcServer.h
     include/toolBurst.h
     include/threadBurstCapture.h
+    include/tools/upgrade/upgradeCenter.h
 
     include/fitsio.h
     include/opencv2/core/core_c.h

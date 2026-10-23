@@ -48,9 +48,15 @@
 #include "toolCorrectCenter.h"
 #include "ui_toolCorrectCenter.h"
 
+//Upgrade wizard: independent module, only wired here via one connect() below.
+//See src/tools/upgrade/upgradeCenter.cpp for the actual implementation.
+#include "tools/upgrade/upgradeCenter.h"
+
 //#include "qhyccdStatus.h"
 #include "include/dllqhyccd.h"
 #include <QPointer>
+#include <QScopeGuard>
+#include <QUuid>
 #include "outputdebug.h"
 
 #include "qthread.h"
@@ -73,6 +79,7 @@
 #include <QDebug>
 #include <QTemporaryFile>
 #include <QCursor>
+#include <climits>
 
 EZCAP *mainWidget;
 const bool EZCAP::TESTED_PID = false;
@@ -96,6 +103,33 @@ QMutex saveMutex;
 QMutex calMutex;
 
 qhyccd_handle *camhandle;
+
+static bool writeRawImage(const QString &fileName, const unsigned char *data,
+                          uint32_t width, uint32_t height, uint32_t bits,
+                          uint32_t channels, bool expanded8BitData)
+{
+    if(data == NULL || width == 0 || height == 0 || channels == 0 || (bits != 8 && bits != 16))
+        return false;
+
+    const quint64 sampleCount = (quint64)width * height * channels;
+    const quint64 byteCount = sampleCount * (bits / 8);
+    if(expanded8BitData && sampleCount > INT_MAX)
+        return false;
+
+    QFile file(fileName);
+    if(!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+
+    if(bits == 8 && expanded8BitData)
+    {
+        QByteArray rawData((int)sampleCount, '\0');
+        for(quint64 i = 0; i < sampleCount; i++)
+            rawData[(int)i] = (char)data[2 * i + 1];
+        return file.write(rawData) == rawData.size();
+    }
+
+    return file.write(reinterpret_cast<const char *>(data), (qint64)byteCount) == (qint64)byteCount;
+}
 
 char camid[64];
 bool show_disconnect_confirm_box = true;
@@ -292,6 +326,13 @@ void update_device_status(char *id,int dev_status)
 
 void pnpEventExFunc()
 {
+    if(!mainWidget) return;
+    if(QThread::currentThread() != mainWidget->thread())
+    {
+        QMetaObject::invokeMethod(mainWidget, pnpEventExFunc, Qt::QueuedConnection);
+        return;
+    }
+
     DBGOPT_INFO(".....pnpEventExFunc......");
 
     pnp_counter++;
@@ -299,6 +340,13 @@ void pnpEventExFunc()
     mainWidget->ui->plainTextEdit_debug->appendPlainText(QString("pnpEvent  [%1]").arg(mainWidget->statusLabel_SDKmsg->text()));
 }
 void transferEventErrorFunc(){
+    if(!mainWidget) return;
+    if(QThread::currentThread() != mainWidget->thread())
+    {
+        QMetaObject::invokeMethod(mainWidget, transferEventErrorFunc, Qt::QueuedConnection);
+        return;
+    }
+
     DBGOPT_INFO(".....transferEventErrorFunc......");
 
     transfer_error_counter++;
@@ -306,6 +354,16 @@ void transferEventErrorFunc(){
     mainWidget->ui->plainTextEdit_debug->appendPlainText(QString("Err  [%1]").arg(mainWidget->statusLabel_SDKmsg->text()));
 }
 void pnp_Event_In_Func(char *id){
+    if(!mainWidget || !id) return;
+    if(QThread::currentThread() != mainWidget->thread())
+    {
+        // The SDK owns id only for the duration of this callback.
+        QMetaObject::invokeMethod(mainWidget, [eventID = QByteArray(id)]() mutable {
+            pnp_Event_In_Func(eventID.data());
+        }, Qt::QueuedConnection);
+        return;
+    }
+
     DBGOPT_INFO(".....pnp_Event_In_Func......");
     DBGOPT_INFO("Cam +  [%s]", id);
 
@@ -337,6 +395,16 @@ void pnp_Event_In_Func(char *id){
 
 void pnp_Event_Out_Func(char *id)
 {
+    if(!mainWidget || !id) return;
+    if(QThread::currentThread() != mainWidget->thread())
+    {
+        // The SDK owns id only for the duration of this callback.
+        QMetaObject::invokeMethod(mainWidget, [eventID = QByteArray(id)]() mutable {
+            pnp_Event_Out_Func(eventID.data());
+        }, Qt::QueuedConnection);
+        return;
+    }
+
     DBGOPT_INFO("Cam -  [%s]", id);
 
     mainWidget->ui->plainTextEdit_debug->appendPlainText(QString("Cam -  [%1]").arg(id));
@@ -444,6 +512,17 @@ EZCAP::EZCAP(QWidget *parent) :
     //----------------------------main menu setting-------------------------------------------------------------
     this->setMenuBar(mainMenuBar);
     mainMenuBar->raise();//mainmenu show on the top,suit for Mac os
+
+    //Upgrade wizard entry (Tools->Upgrade). Dialog is created lazily and owned
+    //by this lambda only; see src/tools/upgrade/upgradeCenter.cpp for the rest.
+    connect(mainMenuBar->actUpgrade, &QAction::triggered, this, [this]() {
+        static QPointer<UpgradeCenter> upgradeCenterDlg;
+        if(!upgradeCenterDlg)
+            upgradeCenterDlg = new UpgradeCenter(this);
+        upgradeCenterDlg->show();
+        upgradeCenterDlg->raise();
+        upgradeCenterDlg->activateWindow();
+    });
 
     //-------------------------manager Menu mainlayout-----------------------------------------------------------
     managerLayout = new QVBoxLayout();
@@ -568,6 +647,7 @@ EZCAP::EZCAP(QWidget *parent) :
     connect(mainMenuBar->actSaveJPG,              SIGNAL(triggered()),     this, SLOT(saveAsJPG()));
     connect(mainMenuBar->actSavePNG,              SIGNAL(triggered()),     this, SLOT(saveAsPNG()));
     connect(mainMenuBar->actSaveTIF,              SIGNAL(triggered()),     this, SLOT(saveAsTIF()));
+    connect(mainMenuBar->actSaveRAW,              SIGNAL(triggered()),     this, SLOT(saveAsRAW()));
     connect(mainMenuBar->actFitHeaderEditor,      SIGNAL(triggered()),     this, SLOT(showFITHeaderEditor()));
     connect(mainMenuBar->actIgnoreOverScanArea,   SIGNAL(triggered(bool)), this, SLOT(ignoreOverScanAreaClicked(bool)));
     connect(mainMenuBar->actCalibrateOverScan,    SIGNAL(triggered(bool)), this, SLOT(calibrateOverScanClicked(bool)));
@@ -689,6 +769,7 @@ EZCAP::EZCAP(QWidget *parent) :
     //主窗口的相机断开操作
     connect(this, SIGNAL(disconnect_camera()), mainMenuBar,       SLOT(camera_disconnected()));
     connect(this, SIGNAL(disconnect_camera()), managerMenu,       SLOT(camera_disconnected()));
+    connect(this, SIGNAL(disconnect_camera()), favorite_dialog,   SLOT(camera_disconnected()));
     connect(this, SIGNAL(disconnect_camera()), this,              SLOT(camera_disconnected()));
     connect(this, SIGNAL(disconnect_camera()), toolBurst_dialog,  SLOT(camera_disconnected()));
     connect(this, SIGNAL(disconnect_camera()), toolTrigger_dialog,SLOT(camera_disconnected()));
@@ -738,6 +819,7 @@ EZCAP::EZCAP(QWidget *parent) :
     mainMenuBar->actSaveJPG->setEnabled(false);
     mainMenuBar->actSavePNG->setEnabled(false);
     mainMenuBar->actSaveTIF->setEnabled(false);
+    mainMenuBar->actSaveRAW->setEnabled(false);
     mainMenuBar->actCalibrateOverScan->setEnabled(false);
     mainMenuBar->actIgnoreOverScanArea->setEnabled(false);
     mainMenuBar->actOpenVideo->setEnabled(true);
@@ -2988,6 +3070,7 @@ void EZCAP::camera_disconnected()
     mainMenuBar->actSaveJPG->setEnabled(false);
     mainMenuBar->actSavePNG->setEnabled(false);
     mainMenuBar->actSaveTIF->setEnabled(false);
+    mainMenuBar->actSaveRAW->setEnabled(false);
     mainMenuBar->actCalibrateOverScan->setEnabled(false);
     mainMenuBar->actIgnoreOverScanArea->setEnabled(false);
     mainMenuBar->actOpenVideo->setEnabled(true);
@@ -3197,21 +3280,31 @@ void EZCAP::saveSnapShot2Image()
     {
         fitHeader_dialog->FITwrite_Live(fileName, ix.FrameW_Save, ix.FrameH_Save, ix.FrameB_Save, ix.FrameC_Save, ix.ImgData_Save);
     }
+    else if(managerMenu->ui->comBoxSnapshotFormat->currentText() == "RAW")
+    {
+        if(!writeRawImage(fileName, ix.ImgData_Save, ix.FrameW_Save, ix.FrameH_Save,
+                          ix.FrameB_Save, ix.FrameC_Save, false))
+            QMessageBox::critical(this, tr("Error"), tr("Save RAW image failed!"), QMessageBox::Ok);
+    }
     else if(managerMenu->ui->comBoxSnapshotFormat->currentText() == "TIFF")
     {
-        int type;
+        int type = CV_16UC1;
         if(ix.FrameB_Save == 8  && ix.FrameC_Save == 1)      type = CV_8UC1;
         else if(ix.FrameB_Save == 8  && ix.FrameC_Save == 3) type = CV_8UC3;
         else if(ix.FrameB_Save == 16 && ix.FrameC_Save == 1) type = CV_16UC1;
         else if(ix.FrameB_Save == 16 && ix.FrameC_Save == 3) type = CV_16UC3;
 
-        Mat matSave(Size(ix.FrameW_Save, ix.FrameH_Save), type);
-        matSave.data = ix.ImgData_Save;
-        std::vector<int> compression_params;
-        compression_params.push_back(IMWRITE_TIFF_COMPRESSION);  //选择jpeg
-        compression_params.push_back(1); //在这个填入你要的图片质量
-        imwrite(fileName.toStdString().c_str(), matSave, compression_params);
-        matSave.release();
+        const size_t copyBytes = (size_t)ix.FrameW_Save * (size_t)ix.FrameH_Save * (size_t)CV_ELEM_SIZE(type);
+        const size_t allocBytes = (size_t)((ix.ImageW_Max + 3) / 4 * 4) * (size_t)ix.ImageH_Max * 3;
+        if(ix.ImgData_Save != NULL && copyBytes > 0 && copyBytes <= allocBytes)
+        {
+            Mat matSave((int)ix.FrameH_Save, (int)ix.FrameW_Save, type);
+            memcpy(matSave.data, ix.ImgData_Save, copyBytes);
+            std::vector<int> compression_params;
+            compression_params.push_back(IMWRITE_TIFF_COMPRESSION);  //选择jpeg
+            compression_params.push_back(1); //在这个填入你要的图片质量
+            imwrite(fileName.toStdString().c_str(), matSave, compression_params);
+        }
     }
     else
     {
@@ -3937,30 +4030,26 @@ bool EZCAP::SearchCamFromIni(QString camName)
  */
 bool EZCAP::CheckWritePath(QString filename)
 {
-    //尝试写一个文件，测试文件路径是否安全
-    bool ret;
-    QString TestName;
-    TestName = filename + ".QHY";
+    // Probe the folder with Qt's Unicode file API. The old test wrote a FITS
+    // file through CFITSIO extended-filename parsing, which rejects ordinary
+    // Windows paths (drive letter, spaces, Chinese names) and then reported
+    // that as a bad folder.
+    QFileInfo fi(filename);
+    QDir dir = fi.absoluteDir();
+    if(!dir.exists() && !dir.mkpath(QStringLiteral(".")))
+        return false;
 
-    //判断文件是否存在
-    if(QFile::exists(TestName))
-    {
-        QFile::remove(TestName);
-    }
+    const QString testName = dir.filePath(QStringLiteral(".ezcap_write_test"));
+    QFile::remove(testName);
 
-    fitHeader_dialog->FITwrite_Common(TestName,10,10,ix.ImgData);
+    QFile testFile(testName);
+    if(!testFile.open(QIODevice::WriteOnly))
+        return false;
 
-    if(QFile::exists(TestName))
-    {
-        QFile::remove(TestName);
-        ret = true;
-    }
-    else
-    {
-        ret = false;
-    }
-
-    return ret;
+    const bool wrote = testFile.write("ok", 2) == 2;
+    testFile.close();
+    testFile.remove();
+    return wrote;
 }
 
 /**
@@ -3978,6 +4067,12 @@ void EZCAP::exitMainWindow()
  */
 void EZCAP::closeEvent( QCloseEvent * event )
 {
+    if(emmcOperationActive)
+    {
+        mgrMenu_pBtn_stop_clicked();
+        event->ignore();
+        return;
+    }
     //（注意：正常关闭软件时，需要关闭相机，如果当前有拍摄任务，强制停止曝光后，立马CloseQHYCCD(关闭相机)会报错，
     //估计尚未从相机中读完所有图像数据，关闭相机导致句柄异常，
     //  若添加循环等待 则会导致界面卡死，故而暂时采用以下机制。）
@@ -4109,6 +4204,11 @@ void EZCAP::showCameraChooser()
 
     //判断是单帧模式还是连续模式
     QAction *action = qobject_cast<QAction *>(sender());
+    if(!ix.isConnected && (emmcOperationActive || emmcDisconnectPending))
+    {
+        statusLabel_msg->setText(tr("Waiting for previous eMMC operation..."));
+        return;
+    }
     if(action == mainMenuBar->actConnect)
     {
         ix.camStreamMode = 0;
@@ -4143,6 +4243,22 @@ void EZCAP::showCameraChooser()
 
         if(acceptDisEvent)
         {
+            if(emmcOperationActive)
+            {
+                if(!show_disconnect_confirm_box) ix.isConnected = false;
+                ix.ForceStop = true;
+                ix.imageReady = GetSingleFrame_Failed;
+                if(downloadCap)
+                {
+                    downloadCap->discardFrame = true;
+                    if(!downloadCap->wait(3000))
+                    {
+                        emmcDisconnectPending = true;
+                        statusLabel_msg->setText(tr("Waiting for disconnected image download..."));
+                        return;
+                    }
+                }
+            }
             //reset the camera params, so that it will be set aGain when re-connected.
             ix.BinX_Last                  = 0;
             ix.BinY_Last                  = 0;
@@ -4455,6 +4571,10 @@ void EZCAP::showCameraChooser()
                 // 发送相机连接信号
                 emit connect_camera();
 
+                bool emmcRestoreSupported = false;
+                bool emmcRestoreEnabled = false;
+                if(qhyReadEmmcState(camhandle, ix.CamID, emmcRestoreSupported, emmcRestoreEnabled) &&
+                   emmcRestoreSupported)
                 {
                     QString path_ezcap = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/EZCAP.ini");
                     QSettings iniRead(path_ezcap, QSettings::IniFormat);
@@ -4472,7 +4592,7 @@ void EZCAP::showCameraChooser()
 
                     const bool formatValid =
                         savedValid &&
-                        (savedCamID.isEmpty() || savedCamID == ix.CamID) &&
+                        savedCamID == ix.CamID &&
                         savedReadMode == ix.ReadMode &&
                         savedBinX > 0 && savedBinY > 0 &&
                         savedRoiW > 0 && savedRoiH > 0 &&
@@ -4662,6 +4782,7 @@ void EZCAP::technicalSupport()
 
 void EZCAP::showFavoriteSetting()
 {
+    favorite_dialog->syncEmmcState();
     favorite_dialog->show();
 }
 
@@ -4916,19 +5037,23 @@ void EZCAP::saveAsFIT()
         else
         {
             //如果是preview模式，则用标准FIT保存函数，忽略掉ignoreOverScanArea的影响
+            bool saved = false;
             if(ix.workMode == WorkMode_Preview && ix.lastWorkMode == WorkMode_Preview && ix.imageReady == GetSingleFrame_Success)
             {
-                fitHeader_dialog->FITwrite_Common(filename, ix.FrameW, ix.FrameH, ix.ImgData_Save);
+                saved = fitHeader_dialog->FITwrite_Common(filename, ix.FrameW, ix.FrameH, ix.ImgData_Save);
             }
             else if(ix.workMode == WorkMode_Focus && ix.lastWorkMode == WorkMode_Focus && ix.imageReady == GetSingleFrame_Success)
             {
-                fitHeader_dialog->FITwrite_Common(filename, ix.FrameW, ix.FrameH, ix.ImgData_Save);
+                saved = fitHeader_dialog->FITwrite_Common(filename, ix.FrameW, ix.FrameH, ix.ImgData_Save);
             }
             else if(ix.workMode == WorkMode_Capture && ix.lastWorkMode == WorkMode_Capture && ix.imageReady == GetSingleFrame_Success)
             {
-                fitHeader_dialog->FITWrite(filename, ix.ImgData_Save);
+                saved = fitHeader_dialog->FITWrite(filename, ix.ImgData_Save);
             }
-            mainMenuBar->actOpenFolder->setEnabled(true);
+            if(saved)
+                mainMenuBar->actOpenFolder->setEnabled(true);
+            else
+                QMessageBox::critical(this, tr("Warning"), tr("Save FIT failed."), QMessageBox::Ok);
         }
     }
 }
@@ -5124,52 +5249,60 @@ void EZCAP::saveAsTIF()
         lastSavedPath = fi.absolutePath(); //record the iamge saved path
 
         OutputDebug("EZCAP | %s | %s | filename = %s", __FILE__, __FUNCTION__, qPrintable(filename));
-        int type;
+        const int width = (int)ix.FrameW_Save;
+        const int height = (int)ix.FrameH_Save;
+        int type = CV_16UC1;
         if     (ix.FrameB_Save == 8  && ix.FrameC_Save == 1) type = CV_8UC1;
         else if(ix.FrameB_Save == 16 && ix.FrameC_Save == 1) type = CV_16UC1;
         else if(ix.FrameB_Save == 8  && ix.FrameC_Save == 3) type = CV_8UC3;
         else if(ix.FrameB_Save == 16 && ix.FrameC_Save == 3) type = CV_16UC3;
-        Mat matImgSave(Size(ix.FrameW_Save, ix.FrameH_Save), type);
-        matImgSave.data = ix.ImgData_Save;
+
+        const size_t allocBytes = (size_t)((ix.ImageW_Max + 3) / 4 * 4) * (size_t)ix.ImageH_Max * 3;
+        size_t copyBytes = (width > 0 && height > 0) ? (size_t)width * (size_t)height * (size_t)CV_ELEM_SIZE(type) : 0;
+        // Single-frame images are copied as width*height*2 bytes. A 16-bit
+        // 3-channel view of that buffer reads past the allocation and crashes.
+        if(ix.ImgData_Save == NULL || width <= 0 || height <= 0 || copyBytes == 0 || copyBytes > allocBytes)
+        {
+            type = (ix.FrameB_Save == 8) ? CV_8UC1 : CV_16UC1;
+            copyBytes = (width > 0 && height > 0) ? (size_t)width * (size_t)height * (size_t)CV_ELEM_SIZE(type) : 0;
+        }
+        if(ix.ImgData_Save == NULL || copyBytes == 0 || copyBytes > allocBytes)
+        {
+            QMessageBox::critical(this, tr("Warning"), tr("Save TIF failed."), QMessageBox::Ok);
+            return;
+        }
+
+        // Own the pixel buffer. Assigning Mat::data to ImgData_Save and then
+        // release() makes OpenCV free or scan memory it does not own, which
+        // crashes the TIFF writer.
+        Mat matImgSave(height, width, type);
+        memcpy(matImgSave.data, ix.ImgData_Save, copyBytes);
 
         std::vector<int> compression_params;
         compression_params.push_back(IMWRITE_TIFF_COMPRESSION);  //选择tif
         compression_params.push_back(1); //在这个填入你要的图片质量
-        if(ix.workMode == WorkMode_Preview)
-        {
-            //string holds the text converted to Unicode, 支持中文路径
 #if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-            QByteArray encodedString = QStringEncoder("GB18030")(filename);
+        QByteArray encodedString = QStringEncoder("GB18030")(filename);
 #else
-            QTextCodec *codec = QTextCodec::codecForName("GB18030");
-            QByteArray encodedString = codec->fromUnicode(filename);
+        QTextCodec *codec = QTextCodec::codecForName("GB18030");
+        QByteArray encodedString = codec ? codec->fromUnicode(filename) : filename.toLocal8Bit();
 #endif
-            imwrite(encodedString.constData(), matImgSave, compression_params);
-        }
-        else if(ix.workMode == WorkMode_Focus)
+        if(encodedString.isEmpty())
+            encodedString = filename.toLocal8Bit();
+
+        bool saved = false;
+        try
         {
-            //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-            QByteArray encodedString = QStringEncoder("GB18030")(filename);
-#else
-            QTextCodec *codec = QTextCodec::codecForName("GB18030");
-            QByteArray encodedString = codec->fromUnicode(filename);
-#endif
-            imwrite(encodedString.constData(), matImgSave, compression_params);
+            saved = imwrite(encodedString.constData(), matImgSave, compression_params);
         }
-        else if(ix.workMode == WorkMode_Capture)
+        catch(const cv::Exception &)
         {
-            //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-            QByteArray encodedString = QStringEncoder("GB18030")(filename);
-#else
-            QTextCodec *codec = QTextCodec::codecForName("GB18030");
-            QByteArray encodedString = codec->fromUnicode(filename);
-#endif
-            imwrite(encodedString.constData(), matImgSave, compression_params);
+            saved = false;
         }
-        matImgSave.release();
-        mainMenuBar->actOpenFolder->setEnabled(true);
+        if(saved)
+            mainMenuBar->actOpenFolder->setEnabled(true);
+        else
+            QMessageBox::critical(this, tr("Warning"), tr("Save TIF failed."), QMessageBox::Ok);
     }
 }
 
@@ -5251,6 +5384,44 @@ void EZCAP::saveAsPNG()
         matImgSave.release();
         mainMenuBar->actOpenFolder->setEnabled(true);
     }
+}
+
+void EZCAP::saveAsRAW()
+{
+    QString savePath = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + "/EZCAP Captures";
+    QDir saveDir1(savePath);
+    if(!saveDir1.exists())
+    {
+        QDir *folder = new QDir();
+        folder->mkdir(savePath);
+    }
+    savePath += "/Images";
+    QDir saveDir2(savePath);
+    if(!saveDir2.exists())
+    {
+        QDir *folder = new QDir();
+        folder->mkdir(savePath);
+    }
+
+    QString filename = QFileDialog::getSaveFileName(this,
+        tr("Save"),
+        savePath + "/" + ix.CamID + "-" + QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss-zzz") + ".raw",
+        tr("RAW Files(*.raw)"));
+    if(filename.isEmpty())
+        return;
+
+    QFileInfo fi(filename);
+    lastSavedPath = fi.absolutePath();
+
+    const bool expanded8BitData = ix.camStreamMode == 0 && ix.FrameB_Save == 8;
+    if(!writeRawImage(filename, ix.ImgData_Save, ix.FrameW_Save, ix.FrameH_Save,
+                      ix.FrameB_Save, ix.FrameC_Save, expanded8BitData))
+    {
+        QMessageBox::critical(this, tr("Error"), tr("Save RAW image failed!"), QMessageBox::Ok);
+        return;
+    }
+
+    mainMenuBar->actOpenFolder->setEnabled(true);
 }
 
 /**
@@ -6200,6 +6371,7 @@ void EZCAP::mgrMenu_pBtn_preview_clicked()
         mainMenuBar->actSaveJPG->setEnabled(true);
         mainMenuBar->actSavePNG->setEnabled(true);
         mainMenuBar->actSaveTIF->setEnabled(true);
+        mainMenuBar->actSaveRAW->setEnabled(true);
     }
 }
 
@@ -6449,6 +6621,7 @@ void EZCAP::mgrMenu_pBtn_live_preview_clicked()
         mainMenuBar->actSaveJPG->setEnabled(true);
         mainMenuBar->actSavePNG->setEnabled(true);
         mainMenuBar->actSaveTIF->setEnabled(true);
+        mainMenuBar->actSaveRAW->setEnabled(true);
     }
 }
 
@@ -6700,6 +6873,7 @@ void EZCAP::mgrMenu_pBtn_focus_clicked()
         mainMenuBar->actSaveJPG->setEnabled(true);
         mainMenuBar->actSavePNG->setEnabled(true);
         mainMenuBar->actSaveTIF->setEnabled(true);
+        mainMenuBar->actSaveRAW->setEnabled(true);
     }
 }
 
@@ -6909,6 +7083,7 @@ void EZCAP::mgrMenu_pBtn_live_focus_clicked()
         mainMenuBar->actSaveJPG->setEnabled(true);
         mainMenuBar->actSavePNG->setEnabled(true);
         mainMenuBar->actSaveTIF->setEnabled(true);
+        mainMenuBar->actSaveRAW->setEnabled(true);
     }
 }
 
@@ -7541,11 +7716,213 @@ void EZCAP::on_pBtn_invert_clicked()
 //***************************************************************************************
 
 /**
- * @brief EZCAP::mgrMenu_pBtn_stop_clicked
+ * @brief Check an interruptible eMMC handshake with transport validation.
  */
+bool EZCAP::waitEmmcStatus(uint16_t address, uint32_t mask, uint32_t expected,
+                           int timeoutMs, bool cancelling)
+{
+    QElapsedTimer timer;
+    timer.start();
+    uint32_t value = 0, ret = QHYCCD_ERROR;
+    while(ix.isConnected && camhandle && (cancelling || !ix.ForceStop))
+    {
+        value = qhyReadFPGAExtend(camhandle, address, &ret);
+        if(ret != QHYCCD_SUCCESS || (value & 0xFFFF0000U) != 0x454D0000U)
+        {
+            emmcCommunicationLost = true;
+            break;
+        }
+        if(address == 711 && (mask & 4U) != 0U && (expected & 4U) == 0U && (value & 4U) != 0U)
+            break;
+        if((value & mask) == expected)
+            return true;
+        if(timer.elapsed() >= timeoutMs)
+            break;
+        QThread::msleep(10);
+        QCoreApplication::processEvents(cancelling ? QEventLoop::ExcludeUserInputEvents :
+                                                   QEventLoop::AllEvents);
+    }
+    qCritical("eMMC wait failed: reg=%u ret=%u value=0x%08x mask=0x%08x expected=0x%08x stop=%d connected=%d",
+              address, ret, value, mask, expected, int(ix.ForceStop), int(ix.isConnected));
+    return false;
+}
+
+bool EZCAP::cancelEmmcRecord()
+{
+    // Loss of USB must leave an independent camera free to finish saving.
+    if(!ix.isConnected || !camhandle)
+        return false;
+    uint32_t ret = QHYCCD_ERROR;
+    const uint32_t status = qhyReadFPGAExtend(camhandle, 711, &ret);
+    if(ret != QHYCCD_SUCCESS || (status & 0xFFFF0000U) != 0x454D0000U)
+        return false;
+    const uint32_t phase = (status >> 9) & 7U;
+    if(phase != 1U && phase != 2U)
+        return true;
+    const uint32_t info = qhyReadFPGAExtend(camhandle, 716, &ret);
+    if(ret != QHYCCD_SUCCESS || (info & 0xFFFFFF00U) != 0x454D0300U)
+        return false;
+    QSettings frame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
+    frame.beginGroup("RetransferFormat");
+    frame.setValue("RecordArmed", false);
+    frame.setValue("PendingToken", "");
+    frame.sync();
+    pendingEmmcToken.clear();
+    const uint32_t sensorRet = qhyWriteFPGA(camhandle, 35, 0);
+    const uint32_t abortRet = qhyWriteFPGAExtend(camhandle, 703, 1);
+    const uint32_t sdkRet = libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
+    bool ok = sensorRet == QHYCCD_SUCCESS && abortRet == QHYCCD_SUCCESS && sdkRet == QHYCCD_SUCCESS;
+    if(ok) ok = waitEmmcStatus(711, 7U, 4U, 10000, true);
+    if(ok) ok = qhyWriteFPGAExtend(camhandle, 701, 0) == QHYCCD_SUCCESS &&
+                qhyWriteFPGAExtend(camhandle, 703, 0) == QHYCCD_SUCCESS &&
+                qhyWriteFPGAExtend(camhandle, 713, 3) == QHYCCD_SUCCESS;
+    if(ok) ok = waitEmmcStatus(711, (7U << 9) | 0x22U, (3U << 9) | 0x20U, 10000, true);
+    if(ok) ok = qhyWriteFPGAExtend(camhandle, 713, 0) == QHYCCD_SUCCESS;
+    if(ok) ok = waitEmmcStatus(711, (7U << 9) | 0x102U, 0x100U, 10000, true);
+    qInfo("eMMC cancel result=%d sensor=%u abort=%u sdk=%u", int(ok), sensorRet, abortRet, sdkRet);
+    return ok;
+}
+
+bool EZCAP::waitEmmcDownload()
+{
+    QPointer<DownloadCapThread> worker = downloadCap;
+    if(!worker) return true;
+    QElapsedTimer timer;
+    timer.start();
+    while(worker && !worker->wait(1))
+    {
+        if(ix.ForceStop || !ix.isConnected || timer.elapsed() >= 60000)
+        {
+            worker->discardFrame = true;
+            ix.ForceStop = true;
+            if(ix.isConnected && camhandle)
+                libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
+            break;
+        }
+        QApplication::processEvents();
+    }
+    timer.restart();
+    while(worker && !worker->wait(1) && timer.elapsed() < 3000)
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    if(worker && !worker->isFinished())
+    {
+        ix.imageReady = GetSingleFrame_Failed;
+        statusLabel_msg->setText(tr("Waiting for image download to stop..."));
+        qCritical("eMMC worker cancellation pending; capture remains locked");
+        return false;
+    }
+    if(ix.ForceStop) ix.imageReady = GetSingleFrame_Failed;
+    return true;
+}
+
+void EZCAP::finishEmmcOperation()
+{
+    emmcSlotActive = false;
+    if(downloadCap && !downloadCap->isFinished())
+    {
+        ix.cameraState = Camera_Reading;
+        return;
+    }
+    emmcOperationActive = false;
+    emmcRecording = false;
+    ix.cameraState = Camera_Idle;
+    ix.ForceStop = false;
+    managerMenu->ui->pBtn_capture->setChecked(false);
+    managerMenu->ui->pBtn_capture->setEnabled(ix.isConnected);
+}
+
+bool EZCAP::savePendingEmmcFormat()
+{
+    if(ix.BinX_Last == 0 || ix.BinY_Last == 0 || ix.RoiW_Last == 0 ||
+       ix.RoiH_Last == 0 || (ix.Bits_Last != 8 && ix.Bits_Last != 16))
+        return false;
+    QSettings frame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
+    frame.beginGroup("RetransferFormat");
+    frame.setValue("Valid", false);
+    frame.setValue("RecordArmed", false);
+    frame.sync();
+    if(frame.status() != QSettings::NoError) return false;
+    pendingEmmcToken = QUuid::createUuid().toString();
+    frame.setValue("PendingToken", pendingEmmcToken);
+    frame.setValue("CamID", ix.CamID);
+    frame.setValue("ReadMode", ix.ReadMode);
+    frame.setValue("BinX", ix.BinX_Last);
+    frame.setValue("BinY", ix.BinY_Last);
+    frame.setValue("RoiX", ix.RoiX_Last);
+    frame.setValue("RoiY", ix.RoiY_Last);
+    frame.setValue("RoiW", ix.RoiW_Last);
+    frame.setValue("RoiH", ix.RoiH_Last);
+    frame.setValue("RawFrameW", ix.ImageW_Min);
+    frame.setValue("RawFrameH", ix.ImageH_Min);
+    frame.setValue("FrameW", ix.RoiW_Last);
+    frame.setValue("FrameH", ix.RoiH_Last);
+    frame.setValue("FrameB", ix.Bits_Last);
+    frame.setValue("FrameC", 1);
+    frame.setValue("ReplayBlocks", 0);
+    frame.setValue("RawSHA256", "");
+    frame.sync();
+    if(frame.status() != QSettings::NoError)
+    {
+        pendingEmmcToken.clear();
+        return false;
+    }
+    return true;
+}
+
+bool EZCAP::publishPendingEmmcFrame(uint32_t blocks)
+{
+    if(pendingEmmcToken.isEmpty()) return true;
+    QSettings frame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
+    frame.beginGroup("RetransferFormat");
+    if(frame.value("PendingToken").toString() != pendingEmmcToken ||
+       frame.value("CamID").toString() != ix.CamID || ix.rawFrameSha256.size() != 64 ||
+       frame.value("FrameW").toUInt() != ix.FrameW_Last ||
+       frame.value("FrameH").toUInt() != ix.FrameH_Last ||
+       frame.value("FrameB").toUInt() != ix.FrameB_Last ||
+       frame.value("FrameC").toUInt() != ix.FrameC_Last ||
+       ix.imageReady != GetSingleFrame_Success || ix.ForceStop || blocks == 0 || blocks > 1024000U ||
+       quint64(ix.FrameW_Last) * ix.FrameH_Last * (ix.FrameB_Last / 8) > quint64(blocks) * 512)
+        return false;
+    frame.setValue("ReplayBlocks", blocks);
+    frame.setValue("RawSHA256", QString::fromLatin1(ix.rawFrameSha256));
+    frame.sync();
+    if(frame.status() != QSettings::NoError) return false;
+    frame.setValue("RecordArmed", false);
+    frame.setValue("PendingToken", "");
+    frame.setValue("Valid", true);
+    frame.sync();
+    if(frame.status() != QSettings::NoError) return false;
+    pendingEmmcToken.clear();
+    return true;
+}
+
 void EZCAP::mgrMenu_pBtn_stop_clicked()
 {
-    //传输数据过程中 stop无效 仍需等待数据传输完成
+    if(ix.ForceStop)
+        return;
+
+    if(emmcOperationActive)
+    {
+        ix.ForceStop = true;
+        isSettleDone = true;
+        if(downloadCap) downloadCap->discardFrame = true;
+        bool ok = true;
+        if(ix.isConnected && camhandle)
+        {
+            uint32_t ret = QHYCCD_ERROR;
+            const uint32_t status = qhyReadFPGAExtend(camhandle, 711, &ret);
+            const uint32_t phase = (status >> 9) & 7U;
+            ok = ret == QHYCCD_SUCCESS && (status & 0xFFFF0000U) == 0x454D0000U;
+            if(ok && emmcRecording && (phase == 1U || phase == 2U))
+                ok = cancelEmmcRecord();
+            else if(ok && (downloadCap || phase == 4U || phase == 5U))
+                ok = qhyWriteFPGAExtend(camhandle, 701, 0) == QHYCCD_SUCCESS &&
+                     libqhyccd->CancelQHYCCDExposingAndReadout(camhandle) == QHYCCD_SUCCESS;
+        }
+        statusLabel_msg->setText(ok ? tr("Exposure cancelled") : tr("eMMC cancellation not confirmed"));
+        return;
+    }
+
     if(ix.cameraState != Camera_Idle)
     {
         isSettleDone = true; //停止可能存在的Dither 等待循环
@@ -7567,24 +7944,112 @@ void EZCAP::mgrMenu_pBtn_stop_clicked()
  */
 void EZCAP::mgrMenu_pBtn_capture_clicked()
 {
-    qhyWriteFPGAExtend(camhandle, 704, 1);
     unsigned int ret = QHYCCD_ERROR;
 
     QElapsedTimer sTime;
     int betweenTime;
 
-    if(ix.cameraState != Camera_Idle)
+    if(emmcOperationActive || (downloadCap && downloadCap->isRunning()) || ix.cameraState != Camera_Idle)
     {
         managerMenu->ui->pBtn_capture->setChecked(false);
         statusLabel_msg->setText(tr("Downloading..."));
         return;
     }
 
+    bool emmcSupported = false;
+    bool emmcEnabled = false;
+    if(!qhyReadEmmcState(camhandle, ix.CamID, emmcSupported, emmcEnabled))
+    {
+        managerMenu->ui->pBtn_capture->setChecked(false);
+        statusLabel_msg->setText(tr("eMMC state unavailable"));
+        return;
+    }
+    bool recordArmed = false;
+    bool exposureFailed = false;
+    uint32_t capturedBlocks = 0;
+    if(emmcEnabled)
+    {
+        emmcOperationActive = true;
+        emmcSlotActive = true;
+        emmcRecording = false;
+        emmcCommunicationLost = false;
+        ix.ForceStop = false;
+        ix.cameraState = Camera_Waiting;
+        ix.imageReady = GetSingleFrame_Waiting;
+        managerMenu->ui->pBtn_capture->setEnabled(false);
+    }
+    auto operationGuard = qScopeGuard([&]() {
+        if(!emmcEnabled) return;
+        if(exposureFailed)
+        {
+            QSettings frame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
+            frame.beginGroup("RetransferFormat");
+            frame.setValue("RecordArmed", false);
+            frame.sync();
+            pendingEmmcToken.clear();
+        }
+        if(recordArmed && ix.imageReady != GetSingleFrame_Success && ix.isConnected &&
+           !emmcCommunicationLost && !ix.ForceStop && !downloadCap)
+        {
+            uint32_t readRet = QHYCCD_ERROR;
+            const uint32_t status = qhyReadFPGAExtend(camhandle, 711, &readRet);
+            if(readRet == QHYCCD_SUCCESS && (status & 0xFFFF0000U) == 0x454D0000U)
+            {
+                const uint32_t phase = (status >> 9) & 7U;
+                if(exposureFailed || phase == 1U)
+                {
+                    if(!cancelEmmcRecord())
+                        statusLabel_msg->setText(tr("eMMC cancellation not confirmed"));
+                }
+                else if(phase == 4U || phase == 5U)
+                    qhyWriteFPGAExtend(camhandle, 701, 0);
+            }
+        }
+        finishEmmcOperation();
+    });
+    // Other models keep the original capture path, including register 71.
+    if(emmcSupported)
+    {
+        ret = libqhyccd->SetQHYCCDWriteFPGA ?
+              libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 71, emmcEnabled ? 1 : 0) : QHYCCD_ERROR;
+        if(ret != QHYCCD_SUCCESS)
+        {
+            DBGOPT_ERROR("eMMC DDR image path selection failed");
+            managerMenu->ui->pBtn_capture->setChecked(false);
+            statusLabel_msg->setText(tr("eMMC image path failed"));
+            return;
+        }
+    }
+
+    if(emmcEnabled)
+    {
+        uint32_t readRet = QHYCCD_ERROR;
+        if(!waitEmmcStatus(706, 0xFFFF0002U, 0x454D0002U, 10000))
+        {
+            if(!ix.ForceStop)
+                statusLabel_msg->setText(tr("eMMC initialization failed"));
+            return;
+        }
+        const uint32_t frameStatus = qhyReadFPGAExtend(camhandle, 711, &readRet);
+        if(readRet != QHYCCD_SUCCESS || (frameStatus & 0xFFFF0002U) != 0x454D0000U ||
+           ix.ForceStop || !ix.isConnected ||
+           qhyWriteFPGAExtend(camhandle, 701, 0) != QHYCCD_SUCCESS ||
+           qhyWriteFPGAExtend(camhandle, 713, 3) != QHYCCD_SUCCESS ||
+           !waitEmmcStatus(711, (7U << 9) | 0x22U, (3U << 9) | 0x20U, 5000) ||
+           qhyWriteFPGAExtend(camhandle, 713, 0) != QHYCCD_SUCCESS ||
+           !waitEmmcStatus(711, (7U << 9) | 0x102U, 0x100U, 5000))
+        {
+            if(!ix.ForceStop)
+                statusLabel_msg->setText(tr("eMMC DDR preparation failed"));
+            return;
+        }
+    }
+
     managerMenu->ui->pBtn_capture->setChecked(true);
 
     memset(ix.ImgData,          0, ix.ImageW_Max * ix.ImageH_Max * 2);
 
-    if(ix.cameraState == Camera_Idle)
+    if(ix.cameraState == Camera_Idle || (emmcEnabled && ix.cameraState == Camera_Waiting))
     {
         ix.cameraState = Camera_Waiting;
         ix.imageReady = GetSingleFrame_Waiting;
@@ -7654,6 +8119,12 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
             else
             {
                 DBGOPT_WARNING("SetQHYCCDParam() CONTROL_EXPOSURE Failed! | ExpTime = %f", ix.ExpTime * ix.ExpUnit);
+                if(emmcEnabled)
+                {
+                    qCritical("eMMC capture exposure parameter failed: sdk=%u", ret);
+                    statusLabel_msg->setText(tr("Exposure parameter failed"));
+                    return;
+                }
             }
         }
 
@@ -7687,12 +8158,47 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
             }
         }
 
+        // Cold replay may have restored a format different from the current UI selection.
+        if(emmcEnabled && ix.CamID.startsWith("QHY600M"))
+        {
+            bool formatOk = true;
+            if(ix.BinX != ix.BinX_Last || ix.BinY != ix.BinY_Last)
+            {
+                formatOk = libqhyccd->SetQHYCCDBinMode(camhandle, ix.BinX, ix.BinY) == QHYCCD_SUCCESS;
+                if(formatOk)
+                {
+                    ix.BinX_Last = ix.BinX;
+                    ix.BinY_Last = ix.BinY;
+                    ix.RoiW_Last = 0;
+                }
+            }
+            if(formatOk && ix.Bits != ix.Bits_Last)
+            {
+                formatOk = libqhyccd->SetQHYCCDParam(camhandle, CONTROL_TRANSFERBIT, ix.Bits) == QHYCCD_SUCCESS;
+                if(formatOk)
+                    ix.Bits_Last = ix.Bits;
+            }
+            if(!formatOk)
+            {
+                ix.cameraState = Camera_Idle;
+                managerMenu->ui->pBtn_capture->setChecked(false);
+                statusLabel_msg->setText(tr("eMMC capture format restore failed"));
+                return;
+            }
+        }
+
         if(ix.RoiX != ix.RoiX_Last || ix.RoiY != ix.RoiY_Last || ix.RoiW != ix.RoiW_Last || ix.RoiH != ix.RoiH_Last)
         {
             ret = libqhyccd->SetQHYCCDResolution(camhandle, ix.RoiX, ix.RoiY, ix.RoiW, ix.RoiH);
             if(ret != QHYCCD_SUCCESS)
             {
                 DBGOPT_WARNING("SetQHYCCDResolution() Failed! | startx = %d starty = %d sizex = %d sizey = %d", ix.RoiX, ix.RoiY, ix.RoiW, ix.RoiH);
+                if(emmcEnabled)
+                {
+                    qCritical("eMMC capture ROI parameter failed: sdk=%u", ret);
+                    statusLabel_msg->setText(tr("Image format parameter failed"));
+                    return;
+                }
             }
             else
             {
@@ -7709,6 +8215,38 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
             ix.CamID.contains("QHY411M_4") || ix.CamID.contains("QHY411MERIS_4"))
             libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 34, 0);
 
+        if(emmcEnabled)
+        {
+            if(ix.ForceStop || !ix.isConnected || !savePendingEmmcFormat())
+            {
+                statusLabel_msg->setText(tr("Cannot save pending eMMC format"));
+                return;
+            }
+            ix.rawFrameSha256.clear();
+            // Mark ownership before the command: a failed USB reply may still have armed the FPGA.
+            recordArmed = true;
+            emmcRecording = true;
+            if(qhyWriteFPGAExtend(camhandle, 703, 0) != QHYCCD_SUCCESS ||
+               qhyWriteFPGAExtend(camhandle, 704, 1) != QHYCCD_SUCCESS ||
+               !waitEmmcStatus(711, (7U << 9) | 6U, (1U << 9) | 2U, 5000))
+            {
+                exposureFailed = true;
+                if(!ix.ForceStop)
+                statusLabel_msg->setText(tr("eMMC record start failed"));
+                return;
+            }
+            QSettings armedFrame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
+            armedFrame.beginGroup("RetransferFormat");
+            armedFrame.setValue("RecordArmed", true);
+            armedFrame.sync();
+            if(armedFrame.status() != QSettings::NoError)
+            {
+                exposureFailed = true;
+                statusLabel_msg->setText(tr("Cannot save armed eMMC format"));
+                return;
+            }
+        }
+
         //fit header info...
         ix.dateOBS = QDateTime::currentDateTime().toString(Qt::ISODate);  //记录当前拍摄时间戳
         //ix.dateOBS = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
@@ -7719,7 +8257,15 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
         sTime.start();
         ix.GPS_LocalTime = QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss-zzz");
         
+        if(emmcEnabled && (ix.ForceStop || !ix.isConnected)) return;
         ret = libqhyccd->ExpQHYCCDSingleFrame(camhandle);
+        exposureFailed = emmcEnabled && ret != QHYCCD_SUCCESS && ret != QHYCCD_READ_DIRECTLY;
+        if(exposureFailed)
+        {
+            qCritical("eMMC exposure start failed: sdk=%u", ret);
+            statusLabel_msg->setText(tr("Exposure start failed"));
+            return;
+        }
         if(ret == QHYCCD_ERROR)
         {
             DBGOPT_ERROR("ExpQHYCCDSingleFrame() Failed!");
@@ -7752,24 +8298,57 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
         }
         managerMenu->ui->proBar_captureTime->setValue(100);
 
-        if(ix.Cooler_Fun)
+        // USB removal may already have stopped the cooler worker.
+        if(ix.Cooler_Fun && (!emmcEnabled ||
+           (ix.isConnected && !ix.ForceStop && threadTempControl->isRunning())))
         {
             threadTempControl->suspend();
         }
 
-        if(!ix.ForceStop)
+        bool frameReady = !ix.ForceStop && (!emmcEnabled || ix.isConnected);
+        if(emmcEnabled && ret == QHYCCD_ERROR)
+            frameReady = false;
+
+        if(frameReady && emmcEnabled)
+        {
+            statusLabel_msg->setText(tr("Saving frame to eMMC..."));
+            frameReady = waitEmmcStatus(711, 0x1C7U, 0x1C1U, 120000);
+            uint32_t readRet = QHYCCD_ERROR;
+            if(frameReady)
+            {
+                capturedBlocks = qhyReadFPGAExtend(camhandle, 702, &readRet);
+                frameReady = readRet == QHYCCD_SUCCESS && capturedBlocks != 0 &&
+                             prepareEmmcReplay(capturedBlocks);
+            }
+            if(!frameReady)
+            {
+                DBGOPT_ERROR("eMMC current frame was not committed or replay failed");
+                if(!ix.ForceStop)
+                statusLabel_msg->setText(tr("eMMC frame write failed"));
+            }
+        }
+
+        if(frameReady)
         {
             //开启线程，从usb donload图像数据
             qDebug() << "downloading captured frame";
             ix.cameraState = Camera_Reading;
 
             downloadCap = new DownloadCapThread(this);
+            downloadCap->hashRawFrame = emmcEnabled && ix.CamID.startsWith("QHY600M");
             connect(downloadCap, SIGNAL(updateGPSInfo()), gpsTool_dialog, SLOT(updateGPSInfo()));
+            if(emmcEnabled)
+            {
+                downloadCap->expectedFrameSize = QSize(ix.RoiW_Last, ix.RoiH_Last);
+                downloadCap->expectedFrameBits = ix.Bits_Last;
+                downloadCap->expectedFrameChannels = 1;
+            }
+            connect(downloadCap, SIGNAL(finished()), this, SLOT(retransferDownloadFinished()));
             connect(downloadCap, SIGNAL(finished()), downloadCap, SLOT(deleteLater()));
             downloadCap->start();
 
             //while(ix.cameraState == Camera_Reading)
-            while(ix.imageReady == GetSingleFrame_Waiting && ix.cameraState != Camera_Idle)
+            while(!emmcEnabled && ix.imageReady == GetSingleFrame_Waiting && ix.cameraState != Camera_Idle)
             {
                 //处理下载进度条
                 //....
@@ -7779,13 +8358,18 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
                 statusLabel_msg->setText(tr("Downloading..."));
                 QApplication::processEvents();//响应界面操作，防止界面假死
             }
+            if(emmcEnabled && !waitEmmcDownload())
+            {
+                if(ix.Cooler_Fun) threadTempControl->resume();
+                return;
+            }
             managerMenu->ui->proBar_capture->setValue(100);
         }
         else
         {
             ix.imageReady = GetSingleFrame_Failed;
         }
-        ix.ForceStop = false; //reset ForceStop flag after GetQHYCCDSingleFrame returned, otherwise can not wait in next time
+        // Preserve cancellation until the capture slot restores its final UI state.
 #if 0
 //miniCam5系列看帧序号的东西
         unsigned char value[8];
@@ -7802,61 +8386,27 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
         this->setWindowTitle(tr("FrameNum=") + QString(str));
 #endif
 
-        if(ix.Cooler_Fun)
+        if(ix.Cooler_Fun && ix.isConnected)
         {
             threadTempControl->resume();
         }
 
-        statusLabel_msg->setText(tr("IDLE"));
-        ix.cameraState = Camera_Idle;
+        if(!emmcEnabled || (ix.imageReady == GetSingleFrame_Success && !ix.ForceStop))
+            statusLabel_msg->setText(tr("IDLE"));
+        if(!emmcEnabled)
+        {
+            ix.ForceStop = false;
+            ix.cameraState = Camera_Idle;
+        }
 
         if(ix.imageReady == GetSingleFrame_Success)
         {
 emit change_fitHeaderInfo();  //图像拍摄成功，刷新FitHeader信息
-            uint32_t retransferBlocks = qhyReadFPGAExtend(camhandle, 702);
-            uint32_t rawFrameW = (ix.ImageW_Min > 0) ? ix.ImageW_Min :
-                                 ((ix.RoiW_Last > 0 && ix.BinX_Last > 0) ? ix.RoiW_Last * ix.BinX_Last : ix.FrameW_Last);
-            uint32_t rawFrameH = (ix.RoiH_Last > 0 && ix.BinY_Last > 0) ? ix.RoiH_Last * ix.BinY_Last : ix.FrameH_Last;
-            if(ix.ImageH_Min > 0 && rawFrameH > ix.ImageH_Min)
+            if(emmcEnabled && !publishPendingEmmcFrame(capturedBlocks))
             {
-                rawFrameH = ix.ImageH_Min;
+                qCritical("eMMC verified frame metadata publication failed");
+                statusLabel_msg->setText(tr("Image received; eMMC recovery metadata save failed"));
             }
-            if(retransferBlocks == 0 && rawFrameW > 0 && rawFrameH > 0 && ix.FrameB_Last > 0 && ix.FrameC_Last > 0)
-            {
-                const uint32_t replayExtraRows = 34;
-                const uint32_t replayExtraBlocks = 1190;
-                const uint32_t replayCalcH = rawFrameH + replayExtraRows;
-                const quint64 imageBytes = (quint64)rawFrameW * replayCalcH * ix.FrameB_Last * ix.FrameC_Last / 8;
-                retransferBlocks = (uint32_t)((imageBytes + 511) / 512 + replayExtraBlocks);
-                DBGOPT_WARNING("Retransfer FPGA[702] returned 0, fallback blocks=%u raw=%ux%u calc=%ux%u display=%ux%u imageBytes=%llu",
-                               retransferBlocks, rawFrameW, rawFrameH, rawFrameW, replayCalcH,
-                               ix.FrameW_Last, ix.FrameH_Last, imageBytes);
-            }
-            QString path_ezcap = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/EZCAP.ini");
-            QSettings iniWrite(path_ezcap, QSettings::IniFormat);
-            iniWrite.beginGroup("RetransferFormat");
-            iniWrite.setValue("Valid", true);
-            iniWrite.setValue("CamID", ix.CamID);
-            iniWrite.setValue("ReadMode", ix.ReadMode);
-            iniWrite.setValue("BinX", ix.BinX_Last);
-            iniWrite.setValue("BinY", ix.BinY_Last);
-            iniWrite.setValue("RoiX", ix.RoiX_Last);
-            iniWrite.setValue("RoiY", ix.RoiY_Last);
-            iniWrite.setValue("RoiW", ix.RoiW_Last);
-            iniWrite.setValue("RoiH", ix.RoiH_Last);
-            iniWrite.setValue("FrameW", ix.FrameW_Last);
-            iniWrite.setValue("FrameH", ix.FrameH_Last);
-            iniWrite.setValue("RawFrameW", rawFrameW);
-            iniWrite.setValue("RawFrameH", rawFrameH);
-            iniWrite.setValue("FrameB", ix.FrameB_Last);
-            iniWrite.setValue("FrameC", ix.FrameC_Last);
-            iniWrite.setValue("ReplayBlocks", retransferBlocks);
-            iniWrite.endGroup();
-            iniWrite.sync();
-            DBGOPT_INFO("Retransfer save format cam=%s readmode=%u bin=%ux%u roi=%u,%u,%u,%u raw=%ux%u frame=%ux%u b=%u c=%u blocks=%u",
-                        qPrintable(ix.CamID), ix.ReadMode, ix.BinX_Last, ix.BinY_Last,
-                        ix.RoiX_Last, ix.RoiY_Last, ix.RoiW_Last, ix.RoiH_Last,
-                        rawFrameW, rawFrameH, ix.FrameW_Last, ix.FrameH_Last, ix.FrameB_Last, ix.FrameC_Last, retransferBlocks);
 
             emit change_fitHeaderInfo();  //??????????????FitHeader???
 
@@ -7918,6 +8468,7 @@ emit change_fitHeaderInfo();  //图像拍摄成功，刷新FitHeader信息
         }
 
         //------------------------------------------------------------------
+        managerMenu->ui->pBtn_capture->setEnabled(true);
         managerMenu->ui->pBtn_capture->setChecked(false);
         managerMenu->ui->head_focus->setCheckable(true);
         managerMenu->ui->head_preview->setCheckable(true);
@@ -7928,6 +8479,7 @@ emit change_fitHeaderInfo();  //图像拍摄成功，刷新FitHeader信息
         mainMenuBar->actSaveJPG->setEnabled(true);
         mainMenuBar->actSavePNG->setEnabled(true);
         mainMenuBar->actSaveTIF->setEnabled(true);
+        mainMenuBar->actSaveRAW->setEnabled(true);
         if(iniFileParams.autoConnect){
             managerMenu->ui->pBtn_auto_histogram->click();
         }
@@ -7935,12 +8487,62 @@ emit change_fitHeaderInfo();  //图像拍摄成功，刷新FitHeader信息
 
 }
 
+bool EZCAP::prepareEmmcReplay(uint32_t replayBlocks, bool restoreFromIni)
+{
+    bool supported = false;
+    bool enabled = false;
+    if(!qhyReadEmmcState(camhandle, ix.CamID, supported, enabled) || !supported || !enabled)
+        return false;
+    uint32_t readRet = QHYCCD_ERROR;
+    const uint32_t status = qhyReadFPGAExtend(camhandle, 711, &readRet);
+    const uint32_t phase = (status >> 9) & 7U;
+    if(readRet != QHYCCD_SUCCESS || (status & 0xFFFF0000U) != 0x454D0000U ||
+       (status & 6U) != 0U || (!restoreFromIni && (status & 1U) == 0U) ||
+       (restoreFromIni && ((status & 1U) != 0U || (phase != 0U && phase != 5U))) ||
+       replayBlocks == 0 || replayBlocks > 1024000U ||
+       !libqhyccd->SetQHYCCDWriteFPGA)
+    {
+        DBGOPT_ERROR("eMMC replay rejected: current frame is not committed");
+        return false;
+    }
+
+    auto waitFrameStatus = [this](uint32_t phase, uint32_t flags, int timeoutMs) {
+        return waitEmmcStatus(711, (7U << 9) | flags | 4U, (phase << 9) | flags, timeoutMs);
+    };
+
+    if(qhyWriteFPGAExtend(camhandle, 701, 0) != QHYCCD_SUCCESS ||
+       libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 71, 1) != QHYCCD_SUCCESS ||
+       qhyWriteFPGAExtend(camhandle, 713, 3) != QHYCCD_SUCCESS ||
+       !waitFrameStatus(3, 1U << 5, 5000) ||
+       qhyWriteFPGAExtend(camhandle, 713, 4) != QHYCCD_SUCCESS ||
+       !waitFrameStatus(4, 1U << 8, 5000) ||
+       qhyWriteFPGAExtend(camhandle, 702, replayBlocks) != QHYCCD_SUCCESS ||
+       qhyWriteFPGAExtend(camhandle, 701, 1) != QHYCCD_SUCCESS ||
+       !waitFrameStatus(4, (1U << 3) | (1U << 4), 60000) ||
+       qhyWriteFPGAExtend(camhandle, 713, 5) != QHYCCD_SUCCESS ||
+       !waitFrameStatus(5, restoreFromIni ? 0U : 1U, 5000))
+    {
+        if(ix.isConnected && !emmcCommunicationLost)
+            qhyWriteFPGAExtend(camhandle, 701, 0);
+        DBGOPT_ERROR("eMMC replay failed before USB download");
+        return false;
+    }
+
+    return true;
+}
+
 bool EZCAP::triggerRetransferAndReceiveFrame()
 {
-    const bool emmcRetransferEnabled =
-        favorite_dialog &&
-        favorite_dialog->ui &&
-        favorite_dialog->ui->pushButton_uart_cmd_emmc_enable->isChecked();
+    if(emmcOperationActive || (downloadCap && downloadCap->isRunning()) || ix.cameraState != Camera_Idle)
+        return false;
+    bool emmcSupported = false;
+    bool emmcRetransferEnabled = false;
+    if(!qhyReadEmmcState(camhandle, ix.CamID, emmcSupported, emmcRetransferEnabled))
+    {
+        statusLabel_msg->setText(tr("eMMC enable state unavailable"));
+        return false;
+    }
+    uint32_t readRet = QHYCCD_ERROR;
 
     if(!emmcRetransferEnabled)
     {
@@ -7953,263 +8555,211 @@ bool EZCAP::triggerRetransferAndReceiveFrame()
     //
     if(ix.camStreamMode == 1 || ix.cameraState != Camera_Idle){
         QThread::msleep(100);
-        return true;
+        return false;
     }
 
     const uint32_t normalSingleFrameTimeoutMs = 60000;
     bool singleFrameTimeoutChanged = false;
+    ix.ForceStop = false;
+    ix.cameraState = Camera_Reading;
+    // Keep Capture locked while replay preparation pumps GUI events.
+    emmcOperationActive = true;
+    emmcSlotActive = true;
+    emmcRecording = false;
+    emmcCommunicationLost = false;
+    managerMenu->ui->pBtn_capture->setEnabled(false);
+    auto preparationGuard = qScopeGuard([&]() { finishEmmcOperation(); });
+    if(!waitEmmcStatus(706, 0xFFFF0002U, 0x454D0002U, 10000))
+    {
+        statusLabel_msg->setText(tr("eMMC initialization failed"));
+        return false;
+    }
+
+    QElapsedTimer commitTimer;
+    commitTimer.start();
+    uint32_t frameStatus = 0;
+    while(commitTimer.elapsed() < 120000)
+    {
+        frameStatus = qhyReadFPGAExtend(camhandle, 711, &readRet);
+        const uint32_t phase = (frameStatus >> 9) & 7U;
+        if(readRet != QHYCCD_SUCCESS || ix.ForceStop ||
+           (frameStatus & 0xFFFF0000U) != 0x454D0000U || (frameStatus & 4U) != 0U)
+            break;
+        if((frameStatus & 2U) == 0U && (phase == 0U || phase == 2U || phase == 5U))
+            break;
+        QThread::msleep(10);
+        QApplication::processEvents();
+    }
+    if(readRet != QHYCCD_SUCCESS || ix.ForceStop ||
+       (frameStatus & 0xFFFF0006U) != 0x454D0000U)
+    {
+        statusLabel_msg->setText(tr("eMMC frame status unavailable or busy"));
+        return false;
+    }
+
+    uint32_t replayBlocks = qhyReadFPGAExtend(camhandle, 702, &readRet);
+    if(readRet != QHYCCD_SUCCESS)
+        return false;
+    const uint32_t phase = (frameStatus >> 9) & 7U;
+    const bool restoreFromIni = replayBlocks == 0 && (frameStatus & 1U) == 0U &&
+                                (phase == 0U || phase == 5U);
+    QByteArray savedHash;
+    uint32_t savedFrameW = 0, savedFrameH = 0, savedBits = 0, savedChannels = 0;
+    {
+        const uint32_t cardStatus = qhyReadFPGAExtend(camhandle, 706, &readRet);
+        if(readRet != QHYCCD_SUCCESS || (cardStatus & 0xFFFF0002U) != 0x454D0002U ||
+           !ix.CamID.startsWith("QHY600M"))
+        {
+            statusLabel_msg->setText(tr("eMMC initialization unavailable"));
+            return false;
+        }
+        QSettings savedFrame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
+        savedFrame.beginGroup("RetransferFormat");
+        const bool valid = savedFrame.value("Valid", false).toBool();
+        const QString savedPendingToken = savedFrame.value("PendingToken").toString();
+        // An armed pending frame may outlive this process, but never a camera reset.
+        const bool ownedPending = !restoreFromIni && !valid && !savedPendingToken.isEmpty() &&
+            (savedPendingToken == pendingEmmcToken || savedFrame.value("RecordArmed", false).toBool());
+        const QString camera = savedFrame.value("CamID").toString();
+        const uint32_t mode = savedFrame.value("ReadMode", UINT_MAX).toUInt();
+        const uint32_t binX = savedFrame.value("BinX", 0).toUInt();
+        const uint32_t binY = savedFrame.value("BinY", 0).toUInt();
+        const uint32_t roiX = savedFrame.value("RoiX", 0).toUInt();
+        const uint32_t roiY = savedFrame.value("RoiY", 0).toUInt();
+        const uint32_t roiW = savedFrame.value("RoiW", 0).toUInt();
+        const uint32_t roiH = savedFrame.value("RoiH", 0).toUInt();
+        const uint32_t rawW = savedFrame.value("RawFrameW", 0).toUInt();
+        const uint32_t rawH = savedFrame.value("RawFrameH", 0).toUInt();
+        savedFrameW = savedFrame.value("FrameW", 0).toUInt();
+        savedFrameH = savedFrame.value("FrameH", 0).toUInt();
+        savedBits = savedFrame.value("FrameB", 0).toUInt();
+        savedChannels = savedFrame.value("FrameC", 0).toUInt();
+        const uint32_t savedBlocks = savedFrame.value("ReplayBlocks", 0).toUInt();
+        if(restoreFromIni) replayBlocks = savedBlocks;
+        savedHash = savedFrame.value("RawSHA256").toByteArray().toLower();
+        savedFrame.endGroup();
+        if(ownedPending) savedHash.clear();
+        const quint64 bytes = quint64(savedFrameW) * savedFrameH * (savedBits / 8);
+        if(savedFrame.status() != QSettings::NoError || (!valid && !ownedPending) || camera != ix.CamID ||
+           binX < 1 || binX > 4 || binX != binY || roiW == 0 || roiH == 0 ||
+           quint64(roiX) + roiW > ix.ImageW_Max || quint64(roiY) + roiH > ix.ImageH_Max ||
+           savedFrameW != roiW || savedFrameH != roiH ||
+           (quint64(roiX) + roiW) * binX > rawW || (quint64(roiY) + roiH) * binY > rawH ||
+           savedFrameW == 0 || savedFrameH == 0 || savedChannels != 1 ||
+           (savedBits != 8 && savedBits != 16) || bytes > INT_MAX ||
+           replayBlocks == 0 || replayBlocks > 1024000U || bytes > quint64(replayBlocks) * 512 ||
+           rawW == 0 || rawH == 0 || rawW > ix.ImageW_Max || rawH > ix.ImageH_Max ||
+           (!ownedPending && (savedHash.size() != 64 || QByteArray::fromHex(savedHash).toHex() != savedHash)) ||
+           (valid && !restoreFromIni && replayBlocks != savedBlocks) ||
+           (ownedPending && (frameStatus & 0xC1U) != 0xC1U))
+        {
+            statusLabel_msg->setText(tr("No verified eMMC record in this EZCAP.ini; capture once with this version"));
+            DBGOPT_ERROR("eMMC cold replay rejected: saved metadata is invalid");
+            return false;
+        }
+        // Changing sensor readout modes requires initialization; do not reinitialize during replay.
+        if(mode != ix.ReadMode || rawW != ix.ImageW_Min || rawH != ix.ImageH_Min)
+        {
+            statusLabel_msg->setText(tr("Select saved eMMC read mode %1 before retransfer").arg(mode));
+            return false;
+        }
+        if(ownedPending) pendingEmmcToken = savedPendingToken;
+        uint32_t formatRet = QHYCCD_ERROR;
+        if(libqhyccd->SetQHYCCDBinMode && libqhyccd->SetQHYCCDResolution)
+            formatRet = libqhyccd->SetQHYCCDBinMode(camhandle, binX, binY);
+        bool formatOk = formatRet == QHYCCD_SUCCESS;
+        if(formatOk)
+        {
+            ix.BinX_Last = binX;
+            ix.BinY_Last = binY;
+            ix.RoiW_Last = 0;
+            formatRet = libqhyccd->SetQHYCCDParam(camhandle, CONTROL_TRANSFERBIT, savedBits);
+            formatOk = formatRet == QHYCCD_SUCCESS;
+        }
+        if(formatOk)
+        {
+            ix.Bits_Last = savedBits;
+            formatRet = libqhyccd->SetQHYCCDResolution(camhandle, roiX, roiY, roiW, roiH);
+            formatOk = formatRet == QHYCCD_SUCCESS;
+        }
+        if(!formatOk)
+        {
+            qCritical("eMMC replay SDK format restore failed: sdk=%u bin=%u roi=%ux%u bits=%u",
+                      formatRet, binX, roiW, roiH, savedBits);
+            statusLabel_msg->setText(tr("eMMC saved format restore failed"));
+            return false;
+        }
+        // Last-applied values let the next capture reapply the requested UI format.
+        ix.RoiX_Last = roiX;
+        ix.RoiY_Last = roiY;
+        ix.RoiW_Last = roiW;
+        ix.RoiH_Last = roiH;
+        DBGOPT_INFO("eMMC replay format from ini blocks=%u format=%ux%u bits=%u", replayBlocks,
+                    savedFrameW, savedFrameH, savedBits);
+    }
+    if(!restoreFromIni && ((frameStatus & 1U) == 0U || (phase != 2U && phase != 5U) || replayBlocks == 0))
+    {
+        statusLabel_msg->setText(tr("eMMC current frame unavailable"));
+        return false;
+    }
+    if(!prepareEmmcReplay(replayBlocks, restoreFromIni))
+    {
+        statusLabel_msg->setText(tr("eMMC replay preparation failed"));
+        return false;
+    }
 
     if(libqhyccd->SetQHYCCDSingleFrameTimeOut &&
        libqhyccd->SetQHYCCDSingleFrameTimeOut(camhandle, 0) == QHYCCD_SUCCESS)
-    {
         singleFrameTimeoutChanged = true;
-        DBGOPT_INFO("Retransfer SDK single-frame timeout disabled");
-    }
-    else
-    {
-        DBGOPT_WARNING("Retransfer SDK single-frame timeout disable failed");
-    }
-
-    uint32_t restoreBinX = 1;
-    uint32_t restoreBinY = 1;
-    uint32_t restoreRoiX = 0;
-    uint32_t restoreRoiY = 0;
-    uint32_t restoreRoiW = ix.ImageW_Max;
-    uint32_t restoreRoiH = ix.ImageH_Max;
-    bool restoreFormatFromIni = false;
-
-    QString path_ezcap = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/EZCAP.ini");
-    QSettings iniRead(path_ezcap, QSettings::IniFormat);
-    iniRead.beginGroup("RetransferFormat");
-    const bool savedValid = iniRead.value("Valid", false).toBool();
-    const QString savedCamID = iniRead.value("CamID", "").toString();
-    const uint32_t savedBinX = iniRead.value("BinX", 0).toUInt();
-    const uint32_t savedBinY = iniRead.value("BinY", 0).toUInt();
-    const uint32_t savedRoiX = iniRead.value("RoiX", 0).toUInt();
-    const uint32_t savedRoiY = iniRead.value("RoiY", 0).toUInt();
-    const uint32_t savedRoiW = iniRead.value("RoiW", 0).toUInt();
-    const uint32_t savedRoiH = iniRead.value("RoiH", 0).toUInt();
-    const uint32_t savedFrameW = iniRead.value("FrameW", 0).toUInt();
-    const uint32_t savedFrameH = iniRead.value("FrameH", 0).toUInt();
-    const uint32_t savedRawFrameW = iniRead.value("RawFrameW", 0).toUInt();
-    const uint32_t savedRawFrameH = iniRead.value("RawFrameH", 0).toUInt();
-    const uint32_t savedFrameB = iniRead.value("FrameB", 0).toUInt();
-    const uint32_t savedFrameC = iniRead.value("FrameC", 0).toUInt();
-    uint32_t savedReplayBlocks = iniRead.value("ReplayBlocks", 0).toUInt();
-    iniRead.endGroup();
-
-    uint32_t replayFrameW = (ix.ImageW_Min > 0) ? ix.ImageW_Min :
-                            ((savedRoiW > 0 && savedBinX > 0) ? savedRoiW * savedBinX :
-                            ((savedRawFrameW > 0) ? savedRawFrameW : savedFrameW));
-    uint32_t replayFrameH = (savedRoiH > 0 && savedBinY > 0) ? savedRoiH * savedBinY :
-                            ((savedRawFrameH > 0) ? savedRawFrameH : savedFrameH);
-    if(ix.ImageH_Min > 0 && replayFrameH > ix.ImageH_Min)
-    {
-        replayFrameH = ix.ImageH_Min;
-    }
-
-    if(replayFrameW > 0 && replayFrameH > 0 && savedFrameB > 0 && savedFrameC > 0)
-    {
-        const uint32_t replayExtraRows = 34;
-        const uint32_t replayExtraBlocks = 1190;
-        const uint32_t replayCalcH = replayFrameH + replayExtraRows;
-        const quint64 imageBytes = (quint64)replayFrameW * replayCalcH * savedFrameB * savedFrameC / 8;
-        const uint32_t rawImageBlocks = (uint32_t)((imageBytes + 511) / 512);
-        const uint32_t calculatedReplayBlocks = rawImageBlocks + replayExtraBlocks;
-        if(savedReplayBlocks == 0)
-        {
-            savedReplayBlocks = calculatedReplayBlocks;
-            DBGOPT_WARNING("Retransfer replay blocks missing, fallback blocks=%u raw=%ux%u calc=%ux%u display=%ux%u imageBytes=%llu",
-                           savedReplayBlocks, replayFrameW, replayFrameH, replayFrameW, replayCalcH,
-                           savedFrameW, savedFrameH, imageBytes);
-        }
-        else if(savedReplayBlocks != calculatedReplayBlocks)
-        {
-            DBGOPT_WARNING("Retransfer replay blocks update old=%u new=%u raw=%ux%u calc=%ux%u display=%ux%u",
-                           savedReplayBlocks, calculatedReplayBlocks, replayFrameW, replayFrameH,
-                           replayFrameW, replayCalcH, savedFrameW, savedFrameH);
-            savedReplayBlocks = calculatedReplayBlocks;
-        }
-    }
-
-    if(savedValid &&
-       (savedCamID.isEmpty() || savedCamID == ix.CamID) &&
-       savedBinX > 0 && savedBinY > 0 &&
-       savedRoiW > 0 && savedRoiH > 0 &&
-       savedRoiX < ix.ImageW_Max && savedRoiY < ix.ImageH_Max &&
-       savedRoiW <= ix.ImageW_Max && savedRoiH <= ix.ImageH_Max &&
-       savedRoiX + savedRoiW <= ix.ImageW_Max &&
-       savedRoiY + savedRoiH <= ix.ImageH_Max)
-    {
-        restoreBinX = savedBinX;
-        restoreBinY = savedBinY;
-        restoreRoiX = savedRoiX;
-        restoreRoiY = savedRoiY;
-        restoreRoiW = savedRoiW;
-        restoreRoiH = savedRoiH;
-        restoreFormatFromIni = true;
-        DBGOPT_INFO("Retransfer restore format from ini cam=%s bin=%ux%u roi=%u,%u,%u,%u raw=%ux%u frame=%ux%u blocks=%u",
-                    qPrintable(savedCamID), restoreBinX, restoreBinY,
-                    restoreRoiX, restoreRoiY, restoreRoiW, restoreRoiH,
-                    replayFrameW, replayFrameH, savedFrameW, savedFrameH, savedReplayBlocks);
-    }
-    else
-    {
-        DBGOPT_WARNING("Retransfer restore format ini invalid, use default full 1x1 cam=%s savedCam=%s valid=%d bin=%ux%u roi=%u,%u,%u,%u",
-                       qPrintable(ix.CamID), qPrintable(savedCamID), savedValid,
-                       savedBinX, savedBinY, savedRoiX, savedRoiY, savedRoiW, savedRoiH);
-    }
-
-    DBGOPT_INFO("Retransfer skip restore format experiment bin=%ux%u roi=%u,%u,%u,%u source=%s",
-                restoreBinX, restoreBinY, restoreRoiX, restoreRoiY, restoreRoiW, restoreRoiH,
-                restoreFormatFromIni ? "ini" : "default");
-
-    DBGOPT_INFO("Retransfer skip normal capture pre-clear");
-
-    libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
-
-    uint32_t preStopRet = qhyWriteFPGAExtend(camhandle, 701, 0);
-    DBGOPT_INFO("Retransfer pre-stop FPGA[701]=0 ret=%u", preStopRet);
-    QThread::msleep(50);
-
-    if(libqhyccd->SetQHYCCDWriteFPGA)
-    {
-        uint32_t ddrPathRet = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 71, 1);
-        DBGOPT_INFO("Retransfer force DDR path FPGA[71]=1 ret=%u", ddrPathRet);
-        QThread::msleep(50);
-
-        DBGOPT_INFO("Retransfer clear DDR start");
-        uint32_t clearRet = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 63, 0);
-        DBGOPT_INFO("Retransfer clear DDR FPGA[63]=0 ret=%u", clearRet);
-        QThread::msleep(20);
-        clearRet = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 63, 1);
-        DBGOPT_INFO("Retransfer clear DDR FPGA[63]=1 ret=%u", clearRet);
-        QThread::msleep(20);
-        clearRet = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 63, 0);
-        DBGOPT_INFO("Retransfer clear DDR FPGA[63]=0 ret=%u", clearRet);
-        QThread::msleep(50);
-        DBGOPT_INFO("Retransfer clear DDR done");
-    }
-    else
-    {
-        DBGOPT_WARNING("Retransfer clear DDR skipped: SetQHYCCDWriteFPGA unavailable");
-    }
-
-    uint32_t resetRet = qhyWriteFPGAExtend(camhandle, 705, 0);
-    DBGOPT_INFO("Retransfer reset FPGA[705]=0 ret=%u", resetRet);
-    QThread::msleep(100);
-    resetRet = qhyWriteFPGAExtend(camhandle, 705, 1);
-    DBGOPT_INFO("Retransfer reset FPGA[705]=1 ret=%u", resetRet);
-    QThread::msleep(100);
-
-    if(savedReplayBlocks != 0)
-    {
-        uint32_t lenRet = qhyWriteFPGAExtend(camhandle, 702, savedReplayBlocks);
-        DBGOPT_INFO("Retransfer set FPGA[702] replay blocks=%u ret=%u", savedReplayBlocks, lenRet);
-    }
-    else
-    {
-        DBGOPT_WARNING("Retransfer replay blocks missing, FPGA will use fallback length");
-    }
-
-    uint32_t ret1 = qhyWriteFPGAExtend(camhandle, 701, 1);
-
-    if(ret1 != QHYCCD_SUCCESS ){
-        uint32_t stopRet = qhyWriteFPGAExtend(camhandle, 701, 0);
-        DBGOPT_INFO("Retransfer stop FPGA[701]=0 ret=%u", stopRet);
-        if(singleFrameTimeoutChanged)
-        {
-            libqhyccd->SetQHYCCDSingleFrameTimeOut(camhandle, normalSingleFrameTimeoutMs);
-        }
-        return false;
-    }
 
     // ???????????????????????????????? GetQHYCCDSingleFrame()??
     // ????? FPGA[69] ?????????????????3??????????????????????????
     // ????????????????????????????????? DownloadCapThread ???? GetQHYCCDSingleFrame()??
+    if(ix.ForceStop || !ix.isConnected) return false;
     ix.imageReady = GetSingleFrame_Waiting;
-    ix.ForceStop = false;
     ix.cameraState = Camera_Reading;
     statusLabel_msg->setText(tr("Downloading..."));
     managerMenu->ui->proBar_capture->setValue(0);
 
     downloadCap = new DownloadCapThread(this);
+    {
+        downloadCap->hashRawFrame = true;
+        downloadCap->expectedRawHash = savedHash;
+        downloadCap->expectedFrameSize = QSize(savedFrameW, savedFrameH);
+        downloadCap->expectedFrameBits = savedBits;
+        downloadCap->expectedFrameChannels = savedChannels;
+    }
     connect(downloadCap, SIGNAL(updateGPSInfo()), gpsTool_dialog, SLOT(updateGPSInfo()));
     connect(downloadCap, SIGNAL(finished()), this, SLOT(retransferDownloadFinished()));
     connect(downloadCap, SIGNAL(finished()), downloadCap, SLOT(deleteLater()));
     downloadCap->start();
-    DownloadCapThread *startedDownloadCap = downloadCap;
-    QPointer<DownloadCapThread> retransferDownloadCap = downloadCap;
-
-
-    QElapsedTimer retransferTimer;
-    retransferTimer.start();
-    bool retransferTimeout = false;
-    const qint64 retransferWatchdogMs = 30000;
-    while(ix.imageReady == GetSingleFrame_Waiting && ix.cameraState != Camera_Idle)
+    if(!waitEmmcDownload())
     {
-        if(retransferTimer.elapsed() > retransferWatchdogMs)
-        {
-            retransferTimeout = true;
-            DBGOPT_WARNING("Retransfer watchdog timeout after %lld ms", retransferTimer.elapsed());
-            ix.ForceStop = true;
-            ix.imageReady = GetSingleFrame_Failed;
-
-            if(downloadCap){
-                downloadCap->discardFrame = true;
-            }
-
-            libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
-            break;
-        }
-        managerMenu->ui->proBar_capture->setValue(libqhyccd->GetQHYCCDReadingProgress(camhandle));
-        QThread::msleep(1);
-        QApplication::processEvents();
+        if(singleFrameTimeoutChanged && ix.isConnected)
+            libqhyccd->SetQHYCCDSingleFrameTimeOut(camhandle, normalSingleFrameTimeoutMs);
+        return false;
     }
-
-    if(retransferTimeout && retransferDownloadCap && retransferDownloadCap->isRunning())
-    {
-        QElapsedTimer cancelTimer;
-        cancelTimer.start();
-        while(retransferDownloadCap->isRunning() && cancelTimer.elapsed() < 3000)
-        {
-            QThread::msleep(1);
-            QApplication::processEvents();
-        }
-    }
-
     managerMenu->ui->proBar_capture->setValue(100);
 
-    if(retransferTimeout && retransferDownloadCap && retransferDownloadCap->isRunning())
-    {
-        statusLabel_msg->setText(tr("Retransfer Timeout"));
-        uint32_t stopRet = qhyWriteFPGAExtend(camhandle, 701, 0);
-        DBGOPT_INFO("Retransfer stop FPGA[701]=0 ret=%u", stopRet);
-        if(singleFrameTimeoutChanged)
-        {
-            libqhyccd->SetQHYCCDSingleFrameTimeOut(camhandle, normalSingleFrameTimeoutMs);
-        }
-        return false;
-    }
-
-    statusLabel_msg->setText(tr("IDLE"));
-    ix.cameraState = Camera_Idle;
-    ix.ForceStop = false;
-    if(downloadCap == startedDownloadCap)
-    {
-        downloadCap = NULL;
-    }
-
     if(ix.imageReady != GetSingleFrame_Success){
-        uint32_t stopRet = qhyWriteFPGAExtend(camhandle, 701, 0);
+        statusLabel_msg->setText(restoreFromIni ? tr("eMMC saved image download or verification failed") :
+                                               tr("eMMC retransfer failed"));
+        uint32_t stopRet = ix.isConnected && !emmcCommunicationLost ?
+            qhyWriteFPGAExtend(camhandle, 701, 0) : QHYCCD_ERROR;
         DBGOPT_INFO("Retransfer stop FPGA[701]=0 ret=%u", stopRet);
-        if(singleFrameTimeoutChanged)
+        if(singleFrameTimeoutChanged && ix.isConnected)
         {
             libqhyccd->SetQHYCCDSingleFrameTimeOut(camhandle, normalSingleFrameTimeoutMs);
         }
         return false;
     }
 
+    const bool metadataSaved = publishPendingEmmcFrame(replayBlocks);
+    if(!metadataSaved)
+    {
+        qCritical("eMMC replay verified but pending metadata publication failed");
+        statusLabel_msg->setText(tr("Image received; eMMC recovery metadata save failed"));
+    }
     uint32_t stopRet = qhyWriteFPGAExtend(camhandle, 701, 0);
     DBGOPT_INFO("Retransfer stop FPGA[701]=0 ret=%u after frame success", stopRet);
     uint32_t restoreDdrPathRet = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 71, 0);
@@ -8272,10 +8822,13 @@ bool EZCAP::triggerRetransferAndReceiveFrame()
     mainMenuBar->actSaveJPG->setEnabled(true);
     mainMenuBar->actSavePNG->setEnabled(true);
     mainMenuBar->actSaveTIF->setEnabled(true);
+    mainMenuBar->actSaveRAW->setEnabled(true);
     if(singleFrameTimeoutChanged)
     {
         libqhyccd->SetQHYCCDSingleFrameTimeOut(camhandle, normalSingleFrameTimeoutMs);
     }
+    if(metadataSaved)
+        statusLabel_msg->setText(tr("IDLE"));
     return true;
 }
 
@@ -8430,29 +8983,28 @@ bool EZCAP::triggerDdrRetransferAndReceiveFrame()
     mainMenuBar->actSaveJPG->setEnabled(true);
     mainMenuBar->actSavePNG->setEnabled(true);
     mainMenuBar->actSaveTIF->setEnabled(true);
+    mainMenuBar->actSaveRAW->setEnabled(true);
 
     return true;
 }
 
 void EZCAP::retransferDownloadFinished()
 {
-    // 只有当前 finished 信号来自仍被 EZCAP 记录的 downloadCap 时，才清空指针。
-    // 这样可以避免后续代码误以为还有一个正在运行的下载线程。
-    if(sender() == downloadCap)
+    if(sender() != downloadCap) return;
+    downloadCap = nullptr;
+    if(emmcDisconnectPending)
     {
-        downloadCap = NULL;
+        emmcDisconnectPending = false;
+        // Re-enter the existing disconnect path only after the SDK read has returned.
+        ix.isConnected = true;
+        show_disconnect_confirm_box = false;
+        mainMenuBar->actConnect->trigger();
     }
-
-    // 重传超时后，主流程会设置 ForceStop=true 并尝试取消 SDK 读出。
-    // 如果后台 DownloadCapThread 是在主流程返回之后才真正结束，就由这个槽补做最终收尾：
-    // 清掉 ForceStop，把 cameraState 恢复为 Idle，并更新界面进度。
-    // 这样用户等线程退出后再次点击 Capture 时，就不会被前一次超时状态卡住。
-    if(ix.imageReady == GetSingleFrame_Failed && ix.ForceStop)
+    // A delayed worker may finish after the calling GUI slot has returned.
+    if(emmcOperationActive && !emmcSlotActive)
     {
-        ix.ForceStop = false;
-        ix.cameraState = Camera_Idle;
-        statusLabel_msg->setText(tr("IDLE"));
-        managerMenu->ui->proBar_capture->setValue(100);
+        finishEmmcOperation();
+        statusLabel_msg->setText(tr("Image download stopped"));
     }
 }
 
@@ -9956,6 +10508,7 @@ void EZCAP::currentWorkingModeChanged(int workmode)
             mainMenuBar->actSaveJPG->setEnabled(false);
             mainMenuBar->actSavePNG->setEnabled(false);
             mainMenuBar->actSaveTIF->setEnabled(false);
+            mainMenuBar->actSaveRAW->setEnabled(false);
 
             ix.BinX = ix.BinX_Max;
             ix.BinY = ix.BinY_Max;
@@ -10040,6 +10593,7 @@ void EZCAP::currentWorkingModeChanged(int workmode)
             mainMenuBar->actSaveJPG->setEnabled(false);
             mainMenuBar->actSavePNG->setEnabled(false);
             mainMenuBar->actSaveTIF->setEnabled(false);
+            mainMenuBar->actSaveRAW->setEnabled(false);
 
             managerMenu->ui->grpBox_Roi->setVisible(false);
         }
@@ -10065,6 +10619,7 @@ void EZCAP::currentWorkingModeChanged(int workmode)
             mainMenuBar->actSaveJPG->setEnabled(false);
             mainMenuBar->actSavePNG->setEnabled(false);
             mainMenuBar->actSaveTIF->setEnabled(false);
+            mainMenuBar->actSaveRAW->setEnabled(false);
 
             if(ix.Bin88_Fun && managerMenu->ui->bin8x8->isChecked())
             {
@@ -10196,6 +10751,7 @@ void EZCAP::on_label_ImgShow_customContextMenuRequested(const QPoint &pos)
         QAction *actSaveJpg = cmenu_imgArea->addAction(tr("Save JPG"));
         QAction *actSavePng = cmenu_imgArea->addAction(tr("Save PNG"));
         QAction *actSaveTif = cmenu_imgArea->addAction(tr("Save TIF"));
+        QAction *actSaveRaw = cmenu_imgArea->addAction(tr("Save RAW"));
         QAction *actOpenSavedPath = cmenu_imgArea->addAction(tr("Open Last Saved Folder"));
 
         connect(actGoFocusCenter, SIGNAL(triggered()), this, SLOT(goFocusCenter()));
@@ -10204,6 +10760,7 @@ void EZCAP::on_label_ImgShow_customContextMenuRequested(const QPoint &pos)
         connect(actSaveJpg, SIGNAL(triggered()), this, SLOT(saveAsJPG()));
         connect(actSavePng, SIGNAL(triggered()), this, SLOT(saveAsPNG()));
         connect(actSaveTif, SIGNAL(triggered()), this, SLOT(saveAsTIF()));
+        connect(actSaveRaw, SIGNAL(triggered()), this, SLOT(saveAsRAW()));
         connect(actOpenSavedPath, SIGNAL(triggered()), this, SLOT(openFolder()));
 
         qDebug() << "cursor" << pos.x() << pos.y();

@@ -20,6 +20,7 @@ Favorite::Favorite(QWidget *parent) :
     ui(new Ui::Favorite)
 {
     ui->setupUi(this);
+    camera_disconnected();
 
     this->setFixedSize(this->width(), this->height());//fixed the size of the window
     this->setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);// hide the "?" help button ont the title bar
@@ -371,6 +372,46 @@ void Favorite::camera_connected()
     ui->spinBox_Circle->blockSignals(false);
 
     if(ix.CamID.contains("CCM")) ui->checkBox_Circle->setChecked(true);
+    syncEmmcState();
+}
+
+void Favorite::camera_disconnected()
+{
+    ui->pushButton_uart_cmd_emmc_enable->setChecked(false);
+    ui->pushButton_uart_cmd_emmc_enable->setEnabled(false);
+    ui->pushButton_uart_cmd_emmc_enable->setText(tr("eMMC ?"));
+    ui->pushButton_uart_cmd_emmc_enable->setToolTip(tr("eMMC state unknown"));
+}
+
+void Favorite::syncEmmcState()
+{
+    if(!ix.isConnected)
+    {
+        camera_disconnected();
+        return;
+    }
+
+    bool supported = false;
+    bool enabled = false;
+    if(!qhyReadEmmcState(camhandle, ix.CamID, supported, enabled))
+    {
+        camera_disconnected();
+        return;
+    }
+
+    if(!supported)
+    {
+        ui->pushButton_uart_cmd_emmc_enable->setChecked(false);
+        ui->pushButton_uart_cmd_emmc_enable->setEnabled(false);
+        ui->pushButton_uart_cmd_emmc_enable->setText(tr("eMMC N/A"));
+        ui->pushButton_uart_cmd_emmc_enable->setToolTip(tr("eMMC is not supported by this camera/FPGA"));
+        return;
+    }
+    // Readback updates the display without calling the clicked write handler.
+    ui->pushButton_uart_cmd_emmc_enable->setChecked(enabled);
+    ui->pushButton_uart_cmd_emmc_enable->setEnabled(true);
+    ui->pushButton_uart_cmd_emmc_enable->setText(tr("eMMC"));
+    ui->pushButton_uart_cmd_emmc_enable->setToolTip(enabled ? tr("eMMC enabled") : tr("eMMC disabled"));
 }
 
 void Favorite::resetUI()
@@ -810,13 +851,22 @@ void Favorite::on_pushButton_uart_cmd_retransfer_clicked()
 
 void Favorite::on_pushButton_uart_cmd_emmc_enable_clicked(bool checked)
 {
+    if(mainWidget->emmcOperationBusy())
+    {
+        ui->pushButton_uart_cmd_emmc_enable->setChecked(!checked);
+        return;
+    }
+    bool supported = false;
+    bool enabled = false;
+    if(!qhyReadEmmcState(camhandle, ix.CamID, supported, enabled) || !supported)
+    {
+        syncEmmcState();
+        return;
+    }
     uint32_t ret = qhyWriteFPGAExtend(camhandle, 700, checked ? 1 : 0);
     ui->textEdit_uart_cmd_rev->append(QString("eMMC %1 ret=%2")
                                       .arg(checked ? "enable" : "disable")
                                       .arg(ret));
 
-    if(ret != QHYCCD_SUCCESS)
-    {
-        ui->pushButton_uart_cmd_emmc_enable->setChecked(!checked);
-    }
+    syncEmmcState();
 }

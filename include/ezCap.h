@@ -103,6 +103,8 @@ public:
 
     bool triggerRetransferAndReceiveFrame();
     bool triggerDdrRetransferAndReceiveFrame();
+    bool prepareEmmcReplay(uint32_t replayBlocks, bool restoreFromIni = false);
+    bool emmcOperationBusy() const { return emmcOperationActive; }
     void resetFrameCount();
 
     QString EZCAP_VER;
@@ -193,6 +195,7 @@ private slots:
     void saveAsJPG();
     void saveAsTIF();
     void saveAsPNG();
+    void saveAsRAW();
     void saveVideo();
     void saveImage2Video();
     void saveSnapShot();
@@ -483,6 +486,21 @@ public:
 
 
 private:
+    // The GUI slot owns the operation until its worker has actually finished.
+    bool emmcOperationActive = false;
+    bool emmcSlotActive = false;
+    bool emmcRecording = false;
+    bool emmcCommunicationLost = false;
+    bool emmcDisconnectPending = false;
+    QString pendingEmmcToken;
+    bool waitEmmcStatus(uint16_t address, uint32_t mask, uint32_t expected,
+                        int timeoutMs, bool cancelling = false);
+    bool cancelEmmcRecord();
+    bool waitEmmcDownload();
+    void finishEmmcOperation();
+    bool savePendingEmmcFormat();
+    bool publishPendingEmmcFrame(uint32_t blocks);
+
 
     QTimer *wstimer;
     QWebSocketServer::SslMode _sslMode;

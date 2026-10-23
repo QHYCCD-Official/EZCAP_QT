@@ -2,6 +2,11 @@
 #define TOOLTRIGGER_H
 
 #include <QDialog>
+#include <stdint.h>
+
+class QTimer;
+class QShowEvent;
+class QHideEvent;
 
 namespace Ui {
 class ToolTrigger;
@@ -15,6 +20,10 @@ public:
     explicit ToolTrigger(QWidget *parent = nullptr);
     ~ToolTrigger();
 
+protected:
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
 private slots:
     void camera_connected();
 
@@ -24,14 +33,23 @@ private slots:
 
     void on_comboBox_TrigMode_currentIndexChanged(int index);
 
-    void on_comboBox_Trigger_currentTextChanged(const QString &arg1);
+    void on_comboBox_Trigger_currentIndexChanged(int index);
 
-    void on_comboBox_TrigInOnly_currentTextChanged(const QString &arg1);
-
-    void on_comboBox_TrigOutOnly_currentTextChanged(const QString &arg1);
+    void updateUiAvailability();
 
 private:
     Ui::ToolTrigger *ui;
+    QTimer *stateTimer;
+    uint32_t capability;
+    uint32_t currentMode;
+    bool connected;
+    bool usingUnifiedApi;
+    bool initializing;
+
+    uint32_t setTriggerMode(uint32_t mode);
+    void populateFunctionModes();
+    void updateCapabilityNote();
+    void updatePullupWarning();
 };
 
 extern ToolTrigger *toolTrigger_dialog;

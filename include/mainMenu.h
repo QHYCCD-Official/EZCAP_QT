@@ -41,6 +41,7 @@ public:
     QAction *actSaveJPG;
     QAction *actSavePNG;
     QAction *actSaveTIF;
+    QAction *actSaveRAW;
     QAction *actFitHeaderEditor;
     QAction *actIgnoreOverScanArea;
     QAction *actCalibrateOverScan;
@@ -95,6 +96,7 @@ public:
     QAction *actFrameToolCal;
     QAction *actTechnicalSupport;
     QAction *actCorrectCenter;
+    QAction *actUpgrade; //upgrade wizard entry, see src/tools/upgrade/
 
 signals:
 

@@ -17,7 +17,7 @@
    <item row="0" column="0">
     <widget class="QTabWidget" name="tabWidget_SetupTap">
      <property name="currentIndex">
-      <number>2</number>
+      <number>3</number>
      </property>
      <property name="tabsClosable">
       <bool>false</bool>
@@ -64,7 +64,7 @@
         <string>Level</string>
        </property>
        <property name="alignment">
-        <set>Qt::AlignCenter</set>
+        <set>Qt::AlignmentFlag::AlignCenter</set>
        </property>
       </widget>
      </widget>
@@ -95,7 +95,7 @@
         </rect>
        </property>
        <property name="alignment">
-        <set>Qt::AlignCenter</set>
+        <set>Qt::AlignmentFlag::AlignCenter</set>
        </property>
        <property name="decimals">
         <number>3</number>
@@ -154,7 +154,7 @@
         </rect>
        </property>
        <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
       </widget>
       <widget class="QSpinBox" name="spinBox_DPCValue">
@@ -191,6 +191,50 @@
        </property>
        <property name="currentText">
         <string/>
+       </property>
+      </widget>
+     </widget>
+     <widget class="QWidget" name="setupTab_FanRate">
+      <attribute name="title">
+       <string>FanRate</string>
+      </attribute>
+      <widget class="QLabel" name="label_FanRate">
+       <property name="geometry">
+        <rect>
+         <x>10</x>
+         <y>20</y>
+         <width>53</width>
+         <height>15</height>
+        </rect>
+       </property>
+       <property name="text">
+        <string>Rate(%)</string>
+       </property>
+      </widget>
+      <widget class="QSlider" name="horizontalSlider_FanRate">
+       <property name="geometry">
+        <rect>
+         <x>70</x>
+         <y>20</y>
+         <width>211</width>
+         <height>16</height>
+        </rect>
+       </property>
+       <property name="maximum">
+        <number>100</number>
+       </property>
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
+       </property>
+      </widget>
+      <widget class="QLineEdit" name="lineEdit_FanRate">
+       <property name="geometry">
+        <rect>
+         <x>290</x>
+         <y>16</y>
+         <width>61</width>
+         <height>21</height>
+        </rect>
        </property>
       </widget>
      </widget>

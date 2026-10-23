@@ -61,7 +61,8 @@ SOURCES += src/main.cpp \
     src/threadBurstCapture.cpp \
     src/toolCorrectCenter.cpp \
     src/toolTrigger.cpp \
-    src/otherCameraSetup.cpp
+    src/otherCameraSetup.cpp \
+    src/tools/upgrade/upgradeCenter.cpp
 
 HEADERS  += \
     include/dllqhyccd.h \
@@ -115,7 +116,8 @@ HEADERS  += \
     include/toolCorrectCenter.h \
     include/toolTrigger.h \
     include/windowsTimerResolution.h \
-    include/otherCameraSetup.h
+    include/otherCameraSetup.h \
+    include/tools/upgrade/upgradeCenter.h
 
 FORMS    += \
     ui/ezCap.ui \
@@ -139,6 +141,7 @@ FORMS    += \
     ui/technicalsupport.ui \
     ui/toolBurst.ui \
     ui/toolCorrectCenter.ui \
+    ui/upgradeCenter.ui \
     ui/toolTrigger.ui
 
 RESOURCES += \

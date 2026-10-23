@@ -108,6 +108,8 @@ dllqhyccd::dllqhyccd()
         SetQHYCCDTrigerInOnly          = (QTSetQHYCCDTrigerInOnly)dll.resolve("_SetQHYCCDTrigerInOnly@8");
         SetQHYCCDTrigerOutOnly         = (QTSetQHYCCDTrigerOutOnly)dll.resolve("_SetQHYCCDTrigerOutOnly@8");
         EnableQHYCCDTrigerOut          = (QTEnableQHYCCDTrigerOut)dll.resolve("_EnableQHYCCDTrigerOut@4");
+        GetQHYCCDTrigerFunctionCapability = (QTGetQHYCCDTrigerFunctionCapability)dll.resolve("_GetQHYCCDTrigerFunctionCapability@8");
+        SetQHYCCDTrigerFunctionMode    = (QTSetQHYCCDTrigerFunctionMode)dll.resolve("_SetQHYCCDTrigerFunctionMode@8");
 
         SetQHYCCDDebayerOnOff          = (QTSetQHYCCDDebayerOnOff)dll.resolve("_SetQHYCCDDebayerOnOff@8");
         OutputQHYCCDDebug              = (QTOutputQHYCCDDebug)dll.resolve("_OutputQHYCCDDebug@4");
@@ -224,6 +226,8 @@ dllqhyccd::dllqhyccd()
     SetQHYCCDTrigerInOnly           = (QTSetQHYCCDTrigerInOnly)dll.resolve("SetQHYCCDTrigerInOnly");
     SetQHYCCDTrigerOutOnly          = (QTSetQHYCCDTrigerOutOnly)dll.resolve("SetQHYCCDTrigerOutOnly");
     EnableQHYCCDTrigerOut           = (QTEnableQHYCCDTrigerOut)dll.resolve("EnableQHYCCDTrigerOut");
+    GetQHYCCDTrigerFunctionCapability = (QTGetQHYCCDTrigerFunctionCapability)dll.resolve("GetQHYCCDTrigerFunctionCapability");
+    SetQHYCCDTrigerFunctionMode     = (QTSetQHYCCDTrigerFunctionMode)dll.resolve("SetQHYCCDTrigerFunctionMode");
 
     SetQHYCCDDebayerOnOff           = (QTSetQHYCCDDebayerOnOff)dll.resolve("SetQHYCCDDebayerOnOff");
     OutputQHYCCDDebug               = (QTOutputQHYCCDDebug)dll.resolve("OutputQHYCCDDebug");

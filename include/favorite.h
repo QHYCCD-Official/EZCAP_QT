@@ -15,6 +15,7 @@ class Favorite : public QDialog
 public:
     explicit Favorite(QWidget *parent = 0);
     ~Favorite();
+    void syncEmmcState();
 
     /*设置motor heating 可控*/
     void setMotorHeatingEnable(bool enable);
@@ -59,6 +60,7 @@ private slots:
     void on_spinBox_Traffic_valueChanged(int arg1);
 
     void camera_connected();
+    void camera_disconnected();
 
     void on_spinBox_calConstant_valueChanged(int arg1);
 

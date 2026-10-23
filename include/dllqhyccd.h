@@ -131,6 +131,8 @@ public:
     typedef uint32_t        (__stdcall *QTSetQHYCCDTrigerInOnly)(qhyccd_handle *handle, bool onoff);
     typedef uint32_t        (__stdcall *QTSetQHYCCDTrigerOutOnly)(qhyccd_handle *handle, bool onoff);
     typedef uint32_t        (__stdcall *QTEnableQHYCCDTrigerOut)(qhyccd_handle *);
+    typedef uint32_t        (__stdcall *QTGetQHYCCDTrigerFunctionCapability)(qhyccd_handle *, uint32_t *);
+    typedef uint32_t        (__stdcall *QTSetQHYCCDTrigerFunctionMode)(qhyccd_handle *, uint32_t);
 
     typedef uint32_t        (__stdcall *QTSetQHYCCDDebayerOnOff)(qhyccd_handle *, bool);
 
@@ -248,6 +250,8 @@ public:
     QTSetQHYCCDTrigerInOnly           SetQHYCCDTrigerInOnly           = NULL;
     QTSetQHYCCDTrigerOutOnly          SetQHYCCDTrigerOutOnly          = NULL;
     QTEnableQHYCCDTrigerOut           EnableQHYCCDTrigerOut           = NULL;
+    QTGetQHYCCDTrigerFunctionCapability GetQHYCCDTrigerFunctionCapability = NULL;
+    QTSetQHYCCDTrigerFunctionMode     SetQHYCCDTrigerFunctionMode     = NULL;
 
     QTSetQHYCCDDebayerOnOff           SetQHYCCDDebayerOnOff           = NULL;
     QTOutputQHYCCDDebug               OutputQHYCCDDebug               = NULL;

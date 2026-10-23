@@ -1,5 +1,6 @@
 #include "mainMenu.h"
 #include "ezCap.h"
+#include "dllqhyccd.h"
 
 #include <QEvent>
 #include <QMouseEvent>
@@ -8,6 +9,7 @@
 
 MainMenu *mainMenuBar;
 extern struct IX ix;
+extern qhyccd_handle *camhandle;
 
 MainMenu::MainMenu(QWidget *parent) :
     QMenuBar(parent)
@@ -37,6 +39,7 @@ MainMenu::MainMenu(QWidget *parent) :
     actSaveTIF->setVisible(false);
     actSaveBMP->setVisible(false);
     actSaveFIT->setVisible(false);
+    actSaveRAW->setVisible(false);
     actIgnoreOverScanArea->setVisible(false);
     actCalibrateOverScan->setVisible(false);
     actSaveTHPFile->setVisible(true);
@@ -80,6 +83,11 @@ MainMenu::~MainMenu()
     {
         delete actSaveTIF;
         actSaveTIF = NULL;
+    }
+    if(actSaveRAW)
+    {
+        delete actSaveRAW;
+        actSaveRAW = NULL;
     }
     if(actFitHeaderEditor)
     {
@@ -194,6 +202,12 @@ MainMenu::~MainMenu()
     {
         delete actCorrectCenter;
         actCorrectCenter = NULL;
+    }
+
+    if(actUpgrade)
+    {
+        delete actUpgrade;
+        actUpgrade = NULL;
     }
 
     if(actCFWControl)
@@ -406,6 +420,7 @@ void MainMenu::createActions()
     actSaveJPG = new QAction(tr("Save JPG"), this);
     actSavePNG = new QAction(tr("Save PNG"), this);
     actSaveTIF = new QAction(tr("Save TIF"), this);
+    actSaveRAW = new QAction(tr("Save RAW"), this);
     actFitHeaderEditor = new QAction(tr("FIT Header Editor"), this);
     actIgnoreOverScanArea = new QAction(tr("Ignore Overscan Area"), this);
     actIgnoreOverScanArea->setCheckable(true);    
@@ -438,6 +453,7 @@ void MainMenu::createActions()
     actFrameToolCal->setCheckable(true);
 
     actCorrectCenter = new QAction(tr("Correct Center"), this);
+    actUpgrade = new QAction(tr("Upgrade"), this);
 
     actTempControl = new QAction(tr("Temp Control"), this);
     actCFWControl = new QAction(tr("Filter Wheel Control"), this);
@@ -531,6 +547,7 @@ void MainMenu::createMenus()
     menuFile->addAction(actSaveJPG);
     menuFile->addAction(actSavePNG);
     menuFile->addAction(actSaveTIF);
+    menuFile->addAction(actSaveRAW);
     menuFile->addSeparator();
     menuFile->addAction(actFitHeaderEditor);
     menuFile->addAction(actIgnoreOverScanArea);
@@ -579,6 +596,7 @@ void MainMenu::createMenus()
     menuTools->addAction(actFrameToolCapCal);
     menuTools->addAction(actFrameToolCal);
     menuTools->addAction(actCorrectCenter);
+    menuTools->addAction(actUpgrade);
 
     /*zoom菜单*/
     menuZoom = new QMenu(tr("Zoom"));
@@ -702,6 +720,7 @@ void MainMenu::resetUI()
     actSaveJPG->setText(tr("Save JPG"));
     actSavePNG->setText(tr("Save PNG"));
     actSaveTIF->setText(tr("Save TIF"));
+    actSaveRAW->setText(tr("Save RAW"));
     actFitHeaderEditor->setText(tr("FIT Header Editor"));
     actIgnoreOverScanArea->setText(tr("Ignore Overscan Area"));
     actCalibrateOverScan->setText(tr("Overscan Calibration"));
@@ -727,6 +746,7 @@ void MainMenu::resetUI()
     actFrameToolCapCal->setText(tr("CapCalibration"));
     actFrameToolCal->setText(tr("FrameCalibration"));
     actCorrectCenter->setText(tr("Correct Center"));
+    actUpgrade->setText(tr("Upgrade"));
 
     actFitWindow->setText(tr("Fit Window"));
     actFillWindow->setText(tr("Fill Window"));
@@ -750,7 +770,14 @@ void MainMenu::camera_connected()
     this->actTempControl->setVisible(ix.Cooler_Fun);
     this->actGPSControl->setVisible(ix.GPS_Fun);
     this->actToolBurst->setVisible(ix.Burst_Fun & ix.camStreamMode);
-    this->actToolTrigger->setVisible(ix.canTriger);
+    bool triggerAvailable = ix.canTriger;
+    if (libqhyccd->GetQHYCCDTrigerFunctionCapability)
+    {
+        uint32_t capability = 0;
+        if (libqhyccd->GetQHYCCDTrigerFunctionCapability(camhandle, &capability) == QHYCCD_SUCCESS)
+            triggerAvailable = (capability != 0);
+    }
+    this->actToolTrigger->setVisible(triggerAvailable);
     this->actFrameToolCapCal->setVisible(true);
     this->actFrameToolCal->setVisible(true);
     this->actCorrectCenter->setVisible(ix.camStreamMode);
@@ -777,6 +804,7 @@ void MainMenu::camera_connected()
         actSaveTIF->setVisible(true);
         actSaveBMP->setVisible(true);
         actSaveFIT->setVisible(true);
+        actSaveRAW->setVisible(true);
         actIgnoreOverScanArea->setVisible(true);
         actCalibrateOverScan->setVisible(true);
         actSaveTHPFile->setVisible(true);
@@ -804,6 +832,7 @@ void MainMenu::camera_connected()
         actSaveTIF->setVisible(false);
         actSaveBMP->setVisible(false);
         actSaveFIT->setVisible(false);
+        actSaveRAW->setVisible(false);
         actIgnoreOverScanArea->setVisible(false);
         actCalibrateOverScan->setVisible(false);
         actSaveTHPFile->setVisible(true);
@@ -822,6 +851,7 @@ void MainMenu::camera_connected()
     this->actSaveJPG->setEnabled(false);
     this->actSavePNG->setEnabled(false);
     this->actSaveTIF->setEnabled(false);
+    this->actSaveRAW->setEnabled(false);
 }
 
 void MainMenu::camera_disconnected()
@@ -860,6 +890,7 @@ void MainMenu::camera_disconnected()
     actSaveTIF->setVisible(false);
     actSaveBMP->setVisible(false);
     actSaveFIT->setVisible(false);
+    actSaveRAW->setVisible(false);
     actIgnoreOverScanArea->setVisible(false);
     actCalibrateOverScan->setVisible(false);
     actSaveTHPFile->setVisible(true);

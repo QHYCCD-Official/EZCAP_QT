@@ -19,7 +19,7 @@ QWidget#widgetFocusAssistant
     border-right: 2px solid #000000;
     border-bottom: 2px solid #000000;
 }
-QDialog#CameraChooser,#About,#Favorite,#gpsTool,#ToolCorrectCenter,#ToolBurst,#ToolTrigger,#FitHeader,#Planner,#TempControl,#OtherCameraSetup,#ColorWheelRun,#PHDLink,#DarkFrameTool,#FrameToolCapCal,#FrameToolCal,#DarkFrameToolLive,#cfwSetting,#CFWControl,#CFWSetup
+QDialog#CameraChooser,#About,#Favorite,#gpsTool,#ToolCorrectCenter,#ToolBurst,#ToolTrigger,#FitHeader,#Planner,#TempControl,#OtherCameraSetup,#ColorWheelRun,#PHDLink,#DarkFrameTool,#FrameToolCapCal,#FrameToolCal,#DarkFrameToolLive,#cfwSetting,#CFWControl,#CFWSetup,#UpgradeCenter
 {
     background-color: #252525;
 }

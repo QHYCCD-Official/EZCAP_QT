@@ -2,6 +2,7 @@
 
 #include <QVector>
 #include <QImage>
+#include <QByteArray>
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
 #  define QT_ENDL Qt::endl
@@ -432,6 +433,7 @@ struct IX
     bool locked;
 
     //for single and live
+    QByteArray rawFrameSha256;       // SDK pixels before display conversion or calibration.
     unsigned char *ImgData;          //存放从相机获取到的图像数据，只存储不用于图像处理
     unsigned char *ImgData_Last;      //用来保存需要显示的图像数据，拷贝自ix.ImgData
     unsigned char *ImgData_GPS;

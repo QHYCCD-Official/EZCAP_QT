@@ -3660,6 +3660,11 @@
        <string>FIT</string>
       </property>
      </item>
+     <item>
+      <property name="text">
+       <string>RAW</string>
+      </property>
+     </item>
     </widget>
     <widget class="QComboBox" name="comBoxCapFormat">
      <property name="geometry">

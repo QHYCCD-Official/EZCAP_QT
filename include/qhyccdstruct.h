@@ -83,6 +83,24 @@ typedef uint64_t QHYDWORD;
 #define MACHANICALSHUTTER_CLOSE 1
 #define MACHANICALSHUTTER_FREE  2
 
+typedef enum QHYCCD_TRIGGER_CAPABILITY
+{
+    TRIGGER_CAP_TRIGIN              = 1 << 0,
+    TRIGGER_CAP_TRIGOUT             = 1 << 1,
+    TRIGGER_CAP_IN_OUT_INDEPENDENT  = 1 << 2,
+    TRIGGER_CAP_OUT_AUTO_WITH_IN    = 1 << 3,
+    TRIGGER_CAP_IN_OUT_EXCLUSIVE    = 1 << 4,
+    TRIGGER_CAP_LEGACY_UNKNOWN      = 1 << 5
+} QHYCCD_TRIGGER_CAPABILITY;
+
+typedef enum QHYCCD_TRIGGER_FUNCTION_MODE
+{
+    QHYCCD_TRIGGER_OFF        = 0,
+    QHYCCD_TRIGGER_TRIGIN     = 1,
+    QHYCCD_TRIGGER_TRIGOUT    = 2,
+    QHYCCD_TRIGGER_TRIGIN_OUT = 3
+} QHYCCD_TRIGGER_FUNCTION_MODE;
+
 
 
 #define		MAX_READMODE_NUMBER					8
@@ -286,7 +304,9 @@ enum CONTROL_ID
 /*92*/  CONTROL_AUTOEXPgainMax,         //!<auto exposure max gain
 /*93*/	CONTROL_Error_Led,  // 992s 411s Error Led
 /*94*/  CONTROL_HEATINGBOARD,         //!< control camera heating board
-/*95*/  CONTROL_CAA_ROTATOR,          //!< CAA rotator angle
+/*95*/  CONTROL_CAA_ROTATOR,          //!< CAA rotator angle (degrees, negative for reverse rotation)
+/*96*/  CONTROL_CAA_ROTATOR_SPEED,    //!< CAA rotator speed (Hz, valid range 1-64000, default 32000)
+/*97*/  CONTROL_FANRATE,              //!< control camera fan rate (0-100%)
 
 /* Do not Put Item after  CONTROL_MAX_ID !! This should be the max index of the list */
 /*Last One */  CONTROL_MAX_ID,

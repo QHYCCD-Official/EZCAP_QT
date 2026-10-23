@@ -9,6 +9,12 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QTime>
+#include <QCryptographicHash>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <climits>
 
 extern qhyccd_handle *camhandle;
 extern QMutex gpsMutex;
@@ -96,6 +102,7 @@ int calibrateOverscan(unsigned char* inbuf, unsigned char*outbuf, int ImgW, int 
 void DownloadCapThread::run()
 {
     unsigned int ret = QHYCCD_ERROR;
+    ix.rawFrameSha256.clear();
 
     //获取图像数据
     ret = libqhyccd->GetQHYCCDSingleFrame(camhandle,&ix.FrameW,&ix.FrameH,&ix.FrameB,&ix.FrameC,ix.ImgData);
@@ -107,7 +114,57 @@ void DownloadCapThread::run()
     else
     {
         DBGOPT_INFO("GetQHYCCDSingleFrame() w = %d h = %d b = %d c = %d", ix.FrameW, ix.FrameH, ix.FrameB, ix.FrameC);
-        if(discardFrame || ix.ForceStop)
+        if(discardFrame || (!hashRawFrame && ix.ForceStop))
+        {
+            ix.imageReady = GetSingleFrame_Failed;
+            return;
+        }
+        // Validate the saved SDK pixels before publishing any display/save buffers.
+        if(hashRawFrame)
+        {
+            const quint64 pixels = quint64(ix.FrameW) * ix.FrameH;
+            const quint64 bytes = pixels * (ix.FrameB / 8);
+            if(ix.FrameW == 0 || ix.FrameH == 0 || ix.FrameC != 1 ||
+               (ix.FrameB != 8 && ix.FrameB != 16) || bytes > INT_MAX ||
+               pixels > quint64(ix.ImageW_Max) * ix.ImageH_Max ||
+               (expectedFrameSize.isValid() &&
+                (ix.FrameW != uint32_t(expectedFrameSize.width()) ||
+                 ix.FrameH != uint32_t(expectedFrameSize.height()) ||
+                 ix.FrameB != expectedFrameBits || ix.FrameC != expectedFrameChannels)))
+            {
+                qCritical("eMMC saved frame geometry verification failed");
+                ix.imageReady = GetSingleFrame_Failed;
+                return;
+            }
+            ix.rawFrameSha256 = QCryptographicHash::hash(
+                QByteArray::fromRawData(reinterpret_cast<const char *>(ix.ImgData), int(bytes)),
+                QCryptographicHash::Sha256).toHex();
+            if(!expectedRawHash.isEmpty() && ix.rawFrameSha256 != expectedRawHash)
+            {
+                // Keep the first rejected SDK frame for a byte-level transport comparison.
+                const QString diagnosticPath = QCoreApplication::applicationDirPath() +
+                                               "/emmc_diagnostics/first_failed.raw";
+                QFile failedFrame(diagnosticPath);
+                int written = -1;
+                if(QDir().mkpath(QFileInfo(diagnosticPath).absolutePath()) &&
+                   failedFrame.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+                {
+                    written = int(failedFrame.write(reinterpret_cast<const char *>(ix.ImgData), int(bytes)));
+                    const bool flushed = failedFrame.flush();
+                    failedFrame.close();
+                    if(!flushed) written = -1;
+                }
+                qCritical("eMMC saved frame SHA256 verification failed: expected=%s actual=%s "
+                          "frame=%ux%u bits=%u raw=%s written=%d/%d",
+                          expectedRawHash.constData(), ix.rawFrameSha256.constData(),
+                          ix.FrameW, ix.FrameH, ix.FrameB,
+                          diagnosticPath.toUtf8().constData(), written, int(bytes));
+                ix.imageReady = GetSingleFrame_Failed;
+                return;
+            }
+        }
+        // Stop can arrive while hashing a full-resolution frame.
+        if(hashRawFrame && discardFrame)
         {
             ix.imageReady = GetSingleFrame_Failed;
             return;

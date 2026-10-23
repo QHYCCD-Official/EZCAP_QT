@@ -576,12 +576,51 @@ int FitHeader::FITRead_Common(QString filename, uint32_t *ImgW, uint32_t *ImgH, 
 }
 
 
+static void copyFitField(char *dst, int dstSize, const QByteArray &src)
+{
+    if(dstSize <= 0)
+        return;
+    int n = src.size();
+    if(n < 0)
+        n = 0;
+    if(n >= dstSize)
+        n = dstSize - 1;
+    if(n > 0)
+        memcpy(dst, src.constData(), (size_t)n);
+    dst[n] = '\0';
+}
+
+static QByteArray encodeFitsPath(const QString &filename)
+{
+    const QString path = QDir::toNativeSeparators(filename);
+#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
+    QByteArray encoded = QStringEncoder("GB18030")(path);
+#else
+    QTextCodec *codec = QTextCodec::codecForName("GB18030");
+    QByteArray encoded = codec ? codec->fromUnicode(path) : QByteArray();
+#endif
+    if(encoded.isEmpty())
+        encoded = path.toLocal8Bit();
+    return encoded;
+}
+
+// fits_create_file() parses CFITSIO extended-filename syntax. Parentheses,
+// brackets and some other characters that are legal in a Windows path make
+// that parse fail, so create the file by its literal path instead.
+static int createFitsOnDisk(fitsfile **fptr, const QString &filename)
+{
+    int status = 0;
+    const QByteArray encoded = encodeFitsPath(filename);
+    fits_create_diskfile(fptr, encoded.constData(), &status);
+    return status;
+}
+
 /**
  * @brief FitHeader::FITWrite  根据设置的FitHeader写FIT文件
  * @param nameStr  文件名（包含后缀）
  * @param Buf
  */
-void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
+bool FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
 {
     //文件保存
     //流程为：首先将检测是否有重名文件，如果有则自动更名。然后根据用户是否设置了IgnoreOverScanArea选项
@@ -614,10 +653,15 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
 //    FitImg = cvCreateImage(cvSize(ix.FrameW ,ix.FrameH ), IPL_DEPTH_16U, 1 );
 //    //FitImg->imageData = (char*)Buf;
 //    memcpy(FitImg->imageData, Buf, FitImg->imageSize);
+    if(Buf == NULL || ix.FrameW == 0 || ix.FrameH == 0)
+    {
+        OutputDebug("EZCAP | %s | %s | invalid image", __FILE__, __FUNCTION__);
+        return false;
+    }
+
     Mat FitImg, OnlyImg;
     FitImg.create(Size(ix.FrameW, ix.FrameH), CV_16UC1);
-//    FitImg.data = Buf;
-    memcpy(FitImg.data, Buf, FitImg.cols*FitImg.rows*(FitImg.depth()==CV_8U?1:2)*FitImg.channels());
+    memcpy(FitImg.data, Buf, (size_t)FitImg.cols * FitImg.rows * FitImg.elemSize());
 
     if(ix.IgnoreOverscan)//mainMenuBar->actIgnoreOverScanArea->isChecked())
     {
@@ -632,6 +676,15 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
         EffectiveY = 0;
         EffectiveW = ix.FrameW ;
         EffectiveH = ix.FrameH ;
+    }
+    if(EffectiveW <= 0 || EffectiveH <= 0 ||
+       EffectiveX < 0 || EffectiveY < 0 ||
+       EffectiveX + EffectiveW > (int)ix.FrameW ||
+       EffectiveY + EffectiveH > (int)ix.FrameH)
+    {
+        OutputDebug("EZCAP | %s | %s | invalid overscan area", __FILE__, __FUNCTION__);
+        FitImg.release();
+        return false;
     }
 //    OnlyImg = cvCreateImage(cvSize(EffectiveW,EffectiveH), IPL_DEPTH_16U, 1 );
     OnlyImg.create(Size(EffectiveW, EffectiveH), CV_16UC1);
@@ -648,20 +701,18 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
     int status = 0;//, ii, jj;
     long  fpixel = 1, naxis = 2, nelements;//, exposure;
     long naxes[2] = {EffectiveW, EffectiveH };
-    char ss[81];
-    char keywords[100];
-    char description[100];
+    char ss[FLEN_VALUE];
+    char keywords[FLEN_KEYWORD];
+    char description[FLEN_COMMENT];
 
-    //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-    QByteArray encodedString = QStringEncoder("GB18030")(nameStr);
-#else
-    QTextCodec *codec = QTextCodec::codecForName("GB18030");
-    QByteArray encodedString = codec->fromUnicode(nameStr);
-#endif
-    fits_create_file(&fptr, encodedString.constData(), &status);
-    if(status != 0)
-        OutputDebug("EZCAP | %s | %s | status = %d", __FILE__, __FUNCTION__, status);
+    status = createFitsOnDisk(&fptr, nameStr);
+    if(status != 0 || fptr == NULL)
+    {
+        OutputDebug("EZCAP | %s | %s | create failed, status = %d", __FILE__, __FUNCTION__, status);
+        OnlyImg.release();
+        FitImg.release();
+        return false;
+    }
 
     fits_create_img(fptr, USHORT_IMG, naxis, naxes, &status);
     if(status != 0)
@@ -679,6 +730,8 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
     int keyCount = ui->tableWidget_fitHeader->verticalHeader()->count();
     for(int rownumber=0; rownumber<keyCount; rownumber++)
     {   //keywords is not ""
+        if(ui->tableWidget_fitHeader->verticalHeaderItem(rownumber) == 0)
+            continue;
         iKey = ui->tableWidget_fitHeader->verticalHeaderItem(rownumber)->text();
         if(iKey != "")
         {   //value
@@ -698,11 +751,11 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
                 iDesc = ui->tableWidget_fitHeader->item(rownumber,2)->text();
 
             ba_key = iKey.toLatin1();
-            strcpy(keywords, ba_key.data());
+            copyFitField(keywords, (int)sizeof(keywords), ba_key);
             ba_value = iValue.toLatin1();
-            strcpy(ss, ba_value.data());
+            copyFitField(ss, (int)sizeof(ss), ba_value);
             ba_desc = iDesc.toLatin1();
-            strcpy(description, ba_desc.data());
+            copyFitField(description, (int)sizeof(description), ba_desc);
 
             if(iDateType.compare("TSTRING") == 0)
             {
@@ -772,6 +825,7 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
 //    cvReleaseImage(&FitImg);
     OnlyImg.release();
     FitImg.release();
+    return QFile::exists(nameStr);
 }
 
 /**
@@ -781,7 +835,7 @@ void FitHeader::FITWrite(QString nameStr, unsigned char *Buf)
  * @param ImageHeight
  * @param Buf
  */
-void FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeight, unsigned char *Buf)
+bool FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeight, unsigned char *Buf)
 {
     OutputDebug("EZCAP | %s | %s | filename = %s", __FILE__, __FUNCTION__, qPrintable(filename));
     //判断文件是否存在
@@ -809,31 +863,31 @@ void FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeigh
 //    IplImage *FitImg;
 //    FitImg = cvCreateImage(cvSize(ImageWidth,ImageHeight), IPL_DEPTH_16U, 1);
 //    FitImg->imageData = (char*)Buf;
+    if(Buf == NULL || ImageWidth <= 0 || ImageHeight <= 0)
+    {
+        OutputDebug("EZCAP | %s | %s | invalid image", __FILE__, __FUNCTION__);
+        return false;
+    }
+
     Mat FitImg;
     FitImg.create(Size(ImageWidth, ImageHeight), CV_16UC1);
-    FitImg.data = Buf;
+    memcpy(FitImg.data, Buf, (size_t)ImageWidth * (size_t)ImageHeight * (size_t)FitImg.elemSize());
 
-    fitsfile *fptr;
+    fitsfile *fptr = NULL;
     int status;//, ii, jj;
     long fpixel = 1, naxis = 2, nelements;//, exposure;
     long naxes[2] = {ImageWidth, ImageHeight};
-    char ss[81];
-    char keywords[40];
-    char description[80];
+    char ss[FLEN_VALUE];
+    char keywords[FLEN_KEYWORD];
+    char description[FLEN_COMMENT];
 
-    status = 0;
-
-    //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-    QByteArray encodedString = QStringEncoder("GB18030")(filename);
-#else
-    QTextCodec *codec = QTextCodec::codecForName("GB18030");
-    QByteArray encodedString = codec->fromUnicode(filename);
-#endif
-
-    fits_create_file(&fptr, /*str.c_str()*/encodedString.constData(), &status);
-    if(status != 0)
-        OutputDebug("EZCAP | %s | %s | status = %d", __FILE__, __FUNCTION__, status);
+    status = createFitsOnDisk(&fptr, filename);
+    if(status != 0 || fptr == NULL)
+    {
+        OutputDebug("EZCAP | %s | %s | create failed, status = %d", __FILE__, __FUNCTION__, status);
+        FitImg.release();
+        return false;
+    }
 
     fits_create_img(fptr, USHORT_IMG, naxis, naxes, &status);
     if(status != 0)
@@ -850,6 +904,8 @@ void FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeigh
     int keyCount = ui->tableWidget_fitHeader->verticalHeader()->count();
     for(int rownumber=0; rownumber<keyCount; rownumber++)
     {   //keywords is not ""
+        if(ui->tableWidget_fitHeader->verticalHeaderItem(rownumber) == 0)
+            continue;
         iKey = ui->tableWidget_fitHeader->verticalHeaderItem(rownumber)->text();
         if(iKey != "")
         {   //value
@@ -869,11 +925,11 @@ void FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeigh
                 iDesc = ui->tableWidget_fitHeader->item(rownumber,2)->text();
 
             ba_key = iKey.toLatin1();
-            strcpy(keywords, ba_key.data());
+            copyFitField(keywords, (int)sizeof(keywords), ba_key);
             ba_value = iValue.toLatin1();
-            strcpy(ss, ba_value.data());
+            copyFitField(ss, (int)sizeof(ss), ba_value);
             ba_desc = iDesc.toLatin1();
-            strcpy(description, ba_desc.data());
+            copyFitField(description, (int)sizeof(description), ba_desc);
 
             if(iDateType.compare("TSTRING") == 0)
             {
@@ -940,15 +996,16 @@ void FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeigh
 //    FitImg->imageData=0;
 //    cvReleaseImage(&FitImg);
     FitImg.release();
+    return QFile::exists(filename);
 }
 
 void FitHeader::FITwrite_Live(QString filename, int ImageWidth, int ImageHeight, int ImageBpp, int ImageChannel, unsigned char *Buf)
 {
     fitsfile *fptr;
     int  status = 0;//, ii, jj;
-    char ss[81];
-    char keywords[40];
-    char description[80];
+    char ss[FLEN_VALUE];
+    char keywords[FLEN_KEYWORD];
+    char description[FLEN_COMMENT];
 
     int  bitpix = 0, datatype = 0;
     long naxis = 0, nelements = 0;//维数, 数据长度
@@ -988,17 +1045,12 @@ void FitHeader::FITwrite_Live(QString filename, int ImageWidth, int ImageHeight,
 
     }
 
-    //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-    QByteArray encodedString = QStringEncoder("GB18030")(filename);
-#else
-    QTextCodec *codec = QTextCodec::codecForName("GB18030");
-    QByteArray encodedString = codec->fromUnicode(filename);
-#endif
-
-    fits_create_file(&fptr, /*str.c_str()*/encodedString.constData(), &status);
-    if(status != 0)
-        OutputDebug("EZCAP | %s | %s | status = %d", __FILE__, __FUNCTION__, status);
+    status = createFitsOnDisk(&fptr, filename);
+    if(status != 0 || fptr == NULL)
+    {
+        OutputDebug("EZCAP | %s | %s | create failed, status = %d", __FILE__, __FUNCTION__, status);
+        return;
+    }
 
     fits_create_img(fptr, bitpix, naxis, naxesColor, &status);
     if(status != 0)
@@ -1015,6 +1067,8 @@ void FitHeader::FITwrite_Live(QString filename, int ImageWidth, int ImageHeight,
     int keyCount = ui->tableWidget_fitHeader->verticalHeader()->count();
     for(int rownumber=0; rownumber<keyCount; rownumber++)
     {   //keywords is not ""
+        if(ui->tableWidget_fitHeader->verticalHeaderItem(rownumber) == 0)
+            continue;
         iKey = ui->tableWidget_fitHeader->verticalHeaderItem(rownumber)->text();
         if(iKey != "")
         {   //value
@@ -1034,11 +1088,11 @@ void FitHeader::FITwrite_Live(QString filename, int ImageWidth, int ImageHeight,
                 iDesc = ui->tableWidget_fitHeader->item(rownumber,2)->text();
 
             ba_key = iKey.toLatin1();
-            strcpy(keywords, ba_key.data());
+            copyFitField(keywords, (int)sizeof(keywords), ba_key);
             ba_value = iValue.toLatin1();
-            strcpy(ss, ba_value.data());
+            copyFitField(ss, (int)sizeof(ss), ba_value);
             ba_desc = iDesc.toLatin1();
-            strcpy(description, ba_desc.data());
+            copyFitField(description, (int)sizeof(description), ba_desc);
 
             if(iDateType.compare("TSTRING") == 0)
             {

@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>UpgradeCenter</class>
+ <widget class="QDialog" name="UpgradeCenter">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>580</width>
+    <height>460</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Upgrade</string>
+  </property>
+  <property name="font">
+   <font><family>Tahoma</family><pointsize>9</pointsize></font>
+  </property>
+  <widget class="QPushButton" name="btnCheckOnlineUpdate">
+   <property name="geometry">
+    <rect><x>410</x><y>12</y><width>155</width><height>26</height></rect>
+   </property>
+   <property name="text">
+    <string>Check for Updates</string>
+   </property>
+  </widget>
+  <widget class="QTabWidget" name="tabWidget">
+   <property name="geometry">
+    <rect><x>10</x><y>50</y><width>560</width><height>370</height></rect>
+   </property>
+   <property name="currentIndex">
+    <number>0</number>
+   </property>
+   <widget class="QWidget" name="tabVersion">
+    <attribute name="title">
+     <string>Version Info</string>
+    </attribute>
+    <widget class="QLabel" name="labelFwVersionTitle">
+     <property name="geometry"><rect><x>15</x><y>15</y><width>160</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Firmware Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelFwVersion">
+     <property name="geometry"><rect><x>180</x><y>15</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QLabel" name="labelMax10VerTitle">
+     <property name="geometry"><rect><x>15</x><y>50</y><width>160</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>MAX10 Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelMax10Ver">
+     <property name="geometry"><rect><x>180</x><y>50</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QLabel" name="labelUsbDriverVerTitle">
+     <property name="geometry"><rect><x>15</x><y>85</y><width>160</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>USB Driver Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelUsbDriverVer">
+     <property name="geometry"><rect><x>180</x><y>85</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QLabel" name="labelSdkVerTitle">
+     <property name="geometry"><rect><x>15</x><y>120</y><width>160</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>SDK Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelSdkVer">
+     <property name="geometry"><rect><x>180</x><y>120</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QPushButton" name="btnRefresh">
+     <property name="geometry"><rect><x>15</x><y>160</y><width>120</width><height>28</height></rect></property>
+     <property name="text"><string>Refresh</string></property>
+    </widget>
+    <widget class="QLabel" name="labelVersionNote">
+     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>50</height></rect></property>
+     <property name="text"><string>Note: USB driver version reading is not wired up yet and will be added together with the upgrade protocol.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </widget>
+   <widget class="QWidget" name="tabMainboard">
+    <attribute name="title">
+     <string>Firmware Upgrade</string>
+    </attribute>
+    <widget class="QLabel" name="labelCurMainboardVerTitle">
+     <property name="geometry"><rect><x>15</x><y>15</y><width>150</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Current Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelCurMainboardVer">
+     <property name="geometry"><rect><x>170</x><y>15</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QLabel" name="labelFpgaFileTitle">
+     <property name="geometry"><rect><x>15</x><y>50</y><width>200</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Upgrade File:</string></property>
+    </widget>
+    <widget class="QLineEdit" name="lineEditFpgaFile">
+     <property name="geometry"><rect><x>15</x><y>75</y><width>420</width><height>24</height></rect></property>
+     <property name="readOnly"><bool>true</bool></property>
+    </widget>
+    <widget class="QPushButton" name="btnBrowseFpgaFile">
+     <property name="geometry"><rect><x>445</x><y>75</y><width>100</width><height>24</height></rect></property>
+     <property name="text"><string>Browse...</string></property>
+    </widget>
+    <widget class="QPushButton" name="btnStartFpgaUpgrade">
+     <property name="geometry"><rect><x>15</x><y>115</y><width>170</width><height>28</height></rect></property>
+     <property name="text"><string>Start Upgrade</string></property>
+    </widget>
+    <widget class="QLabel" name="labelFpgaNote">
+     <property name="geometry"><rect><x>15</x><y>155</y><width>520</width><height>40</height></rect></property>
+     <property name="text"><string>Only the firmware user image can be upgraded here (the factory image is never touched). The upgrade protocol is still being integrated in this build, so Start Upgrade currently only previews the flow.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+    <widget class="QPlainTextEdit" name="plainTextEditFpgaLog">
+     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>130</height></rect></property>
+     <property name="readOnly"><bool>true</bool></property>
+    </widget>
+   </widget>
+   <widget class="QWidget" name="tabMax10">
+    <attribute name="title">
+     <string>MAX10 Upgrade</string>
+    </attribute>
+    <widget class="QLabel" name="labelCurMax10VerTitle">
+     <property name="geometry"><rect><x>15</x><y>15</y><width>150</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Current Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelCurMax10Ver">
+     <property name="geometry"><rect><x>170</x><y>15</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QLabel" name="labelMax10FileTitle">
+     <property name="geometry"><rect><x>15</x><y>50</y><width>200</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Upgrade File:</string></property>
+    </widget>
+    <widget class="QLineEdit" name="lineEditMax10File">
+     <property name="geometry"><rect><x>15</x><y>75</y><width>420</width><height>24</height></rect></property>
+     <property name="readOnly"><bool>true</bool></property>
+    </widget>
+    <widget class="QPushButton" name="btnBrowseMax10File">
+     <property name="geometry"><rect><x>445</x><y>75</y><width>100</width><height>24</height></rect></property>
+     <property name="text"><string>Browse...</string></property>
+    </widget>
+    <widget class="QPushButton" name="btnStartMax10Upgrade">
+     <property name="geometry"><rect><x>15</x><y>115</y><width>170</width><height>28</height></rect></property>
+     <property name="text"><string>Start Upgrade</string></property>
+    </widget>
+    <widget class="QLabel" name="labelMax10UpgradeNote">
+     <property name="geometry"><rect><x>15</x><y>155</y><width>520</width><height>40</height></rect></property>
+     <property name="text"><string>Only the MAX10 user image can be upgraded here (the factory image is never touched). The upgrade protocol is still being integrated in this build, so Start Upgrade currently only previews the flow.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+    <widget class="QPlainTextEdit" name="plainTextEditMax10Log">
+     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>130</height></rect></property>
+     <property name="readOnly"><bool>true</bool></property>
+    </widget>
+   </widget>
+   <widget class="QWidget" name="tabUsbDriver">
+    <attribute name="title">
+     <string>USB Driver Upgrade</string>
+    </attribute>
+    <widget class="QLabel" name="labelCurUsbDriverVerTitle">
+     <property name="geometry"><rect><x>15</x><y>15</y><width>150</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Current Version:</string></property>
+    </widget>
+    <widget class="QLabel" name="labelCurUsbDriverVer">
+     <property name="geometry"><rect><x>170</x><y>15</y><width>340</width><height>20</height></rect></property>
+     <property name="text"><string>-</string></property>
+    </widget>
+    <widget class="QLabel" name="labelFx10FileTitle">
+     <property name="geometry"><rect><x>15</x><y>50</y><width>200</width><height>20</height></rect></property>
+     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
+     <property name="text"><string>Upgrade File (.hex):</string></property>
+    </widget>
+    <widget class="QLineEdit" name="lineEditFx10File">
+     <property name="geometry"><rect><x>15</x><y>75</y><width>420</width><height>24</height></rect></property>
+     <property name="readOnly"><bool>true</bool></property>
+    </widget>
+    <widget class="QPushButton" name="btnBrowseFx10File">
+     <property name="geometry"><rect><x>445</x><y>75</y><width>100</width><height>24</height></rect></property>
+     <property name="text"><string>Browse...</string></property>
+    </widget>
+    <widget class="QPushButton" name="btnStartFx10Upgrade">
+     <property name="geometry"><rect><x>15</x><y>115</y><width>170</width><height>28</height></rect></property>
+     <property name="text"><string>Start Upgrade</string></property>
+    </widget>
+    <widget class="QLabel" name="labelFx10Note">
+     <property name="geometry"><rect><x>15</x><y>155</y><width>520</width><height>40</height></rect></property>
+     <property name="text"><string>This upgrades the USB driver (10G/20G/5N) user firmware only. The upgrade protocol is still being integrated in this build, so Start Upgrade currently only previews the flow.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+    <widget class="QPlainTextEdit" name="plainTextEditFx10Log">
+     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>130</height></rect></property>
+     <property name="readOnly"><bool>true</bool></property>
+    </widget>
+   </widget>
+   <widget class="QWidget" name="tabSd">
+    <attribute name="title">
+     <string>SD Card Upgrade</string>
+    </attribute>
+    <widget class="QLabel" name="labelSdNote">
+     <property name="geometry"><rect><x>15</x><y>15</y><width>520</width><height>100</height></rect></property>
+     <property name="text"><string>SD card upgrade model coverage is not finalized yet. Not supported in this version.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </widget>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

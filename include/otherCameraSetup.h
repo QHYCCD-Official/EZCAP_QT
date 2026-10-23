@@ -28,6 +28,10 @@ private slots:
 
     void on_spinBox_DPCValue_valueChanged(int arg1);
 
+    void on_horizontalSlider_FanRate_valueChanged(int value);
+
+    void on_lineEdit_FanRate_textChanged(const QString &arg1);
+
 private:
     Ui::OtherCameraSetup *ui;
 };
