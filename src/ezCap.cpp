@@ -1,4 +1,4 @@
-﻿#include "ezCap.h"
+#include "ezCap.h"
 #include "ui_ezCap.h"
 #include "include/fpgaAccess.h"
 #include "mainMenu.h"
@@ -58,6 +58,7 @@
 #include <QScopeGuard>
 #include <QUuid>
 #include "outputdebug.h"
+#include <cstdlib>   // malloc / free
 
 #include "qthread.h"
 #include "protocol.h"
@@ -1062,8 +1063,11 @@ EZCAP::EZCAP(QWidget *parent) :
     //初始化图像数据内存
     ix.ImgData                   = NULL;
     ix.ImgData_Last              = NULL;
+    ix.ImgData_GPS               = NULL;
     ix.ImgData_Save              = NULL;
     ix.ImgData_Dark              = NULL;
+    ix.ImgData_CalSave           = NULL;
+    ix.ImgData_FB                = NULL;
     //初始化相机连接状态
     ix.isConnected               = false;
     //初始化相机状态
@@ -2078,37 +2082,8 @@ EZCAP::~EZCAP()
         mainLayout = NULL;
     }
 
-    if(ix.ImgData_Last)
-    {
-        delete ix.ImgData_Last;
-        ix.ImgData_Last = NULL;
-    }
-    if(ix.ImgData)
-    {
-        delete ix.ImgData;
-        ix.ImgData = NULL;
-    }
-    if(ix.ImgData_GPS)
-    {
-        delete ix.ImgData_GPS;
-        ix.ImgData_GPS = NULL;
-    }
-    if(ix.ImgData_FB)
-    {
-        delete ix.ImgData_FB;
-        ix.ImgData_FB = NULL;
-    }
-
-    if(ix.ImgData_Save)
-    {
-        delete ix.ImgData_Save;
-        ix.ImgData_Save = NULL;
-    }
-    if(ix.ImgData_Dark)
-    {
-        delete ix.ImgData_Dark;
-        ix.ImgData_Dark = NULL;
-    }
+    // 图像缓冲区改为 malloc 分配，统一用 free 释放
+    freeImageBuffers();
 
     if(!ImgShow.empty())
     {
@@ -2136,6 +2111,19 @@ EZCAP::~EZCAP()
     }
 
     delete ui;
+}
+
+// 释放 getParamsFromCamera 中用 malloc 申请的图像缓冲区
+// 注意：这些指针只能与 free() 配对，不能再使用 delete/delete[]
+void EZCAP::freeImageBuffers()
+{
+    free(ix.ImgData);         ix.ImgData         = NULL;
+    free(ix.ImgData_Last);    ix.ImgData_Last    = NULL;
+    free(ix.ImgData_GPS);     ix.ImgData_GPS     = NULL;
+    free(ix.ImgData_Save);    ix.ImgData_Save    = NULL;
+    free(ix.ImgData_Dark);    ix.ImgData_Dark    = NULL;
+    free(ix.ImgData_CalSave); ix.ImgData_CalSave = NULL;
+    free(ix.ImgData_FB);      ix.ImgData_FB      = NULL;
 }
 
 //根据相机初始参数设置界面中控件是否可用     相机打开成功后，设置界面初值
@@ -2946,42 +2934,8 @@ bool EZCAP::getParamsFromCamera()
         return false;
     }
 
-    if(ix.ImgData)
-    {
-        delete ix.ImgData;
-        ix.ImgData = NULL;
-    }
-    if(ix.ImgData_Last)
-    {
-        delete ix.ImgData_Last;
-        ix.ImgData_Last = NULL;
-    }
-    if(ix.ImgData_GPS)
-    {
-        delete ix.ImgData_GPS;
-        ix.ImgData_GPS = NULL;
-    }
-    if(ix.ImgData_FB)
-    {
-        delete ix.ImgData_FB;
-        ix.ImgData_FB = NULL;
-    }
-    if(ix.ImgData_Save)
-    {
-        delete ix.ImgData_Save;
-        ix.ImgData_Save = NULL;
-    }
-    if(ix.ImgData_Dark)
-    {
-        delete ix.ImgData_Dark;
-        ix.ImgData_Dark = NULL;
-    }
-
-    if(ix.ImgData_CalSave)
-    {
-        delete ix.ImgData_CalSave;
-        ix.ImgData_CalSave = NULL;
-    }
+    // 释放上一次连接申请的缓冲区
+    freeImageBuffers();
 
     QList<QScreen *> listScreen =  QGuiApplication::screens();  //多显示器
     for(int i = 0; i < listScreen.count(); i ++)
@@ -2990,13 +2944,39 @@ bool EZCAP::getParamsFromCamera()
         if(rectScreen.width()  > ix.maxScreenW) ix.maxScreenW = rectScreen.width();
         if(rectScreen.height() > ix.maxScreenH) ix.maxScreenH = rectScreen.height();
     }
-    ix.ImgData         = new unsigned char[ix.ImageW_Max * ix.ImageH_Max * 2 * 3];//分配内存
-    ix.ImgData_Last    = new unsigned char[ix.ImageW_Max * ix.ImageH_Max * 2 * 3/*ix.maxScreenW * ix.maxScreenH * 4 * 3*/];//分配内存 4:0.25X 3:channels=3
-    ix.ImgData_GPS     = new unsigned char[1024];
-    ix.ImgData_Save    = new unsigned char[(ix.ImageW_Max+3)/4*4 * ix.ImageH_Max * 3];
-    ix.ImgData_Dark    = new unsigned char[(ix.ImageW_Max+3)/4*4 * ix.ImageH_Max * 3];
-    ix.ImgData_CalSave = new uint32_t[(ix.ImageW_Max+3)/4*4 * ix.ImageH_Max * 3];
-    ix.ImgData_FB      = new uint16_t[(ix.ImageW_Max+3)/4*4 * ix.ImageH_Max * 3];
+
+    // 临时方案：与原 new[] 的字节数保持一致，改用 malloc/free。
+    // 所有尺寸先用 size_t 计算，避免 32 位无符号乘法溢出。
+    const size_t imagePixels = static_cast<size_t>(ix.ImageW_Max) * static_cast<size_t>(ix.ImageH_Max);
+    const size_t imageBytes  = imagePixels * 2 * 3;               // 16bit * 3 channels
+    const size_t savePixels  = ((static_cast<size_t>(ix.ImageW_Max) + 3) / 4 * 4)
+                               * static_cast<size_t>(ix.ImageH_Max);
+    const size_t saveBytes   = savePixels * 3;               // Save/Dark 的字节数
+    const size_t calCount    = savePixels * 3;               // CalSave/FB 的元素个数，与原 new[] 一致
+
+    DBGOPT_INFO("image buffers: imageBytes = %llu, saveBytes = %llu, calCount = %llu",
+                static_cast<unsigned long long>(imageBytes),
+                static_cast<unsigned long long>(saveBytes),
+                static_cast<unsigned long long>(calCount));
+
+    ix.ImgData         = static_cast<unsigned char *>(malloc(imageBytes));
+    ix.ImgData_Last    = static_cast<unsigned char *>(malloc(imageBytes));
+    ix.ImgData_GPS     = static_cast<unsigned char *>(malloc(1024));
+    ix.ImgData_Save    = static_cast<unsigned char *>(malloc(saveBytes));
+    ix.ImgData_Dark    = static_cast<unsigned char *>(malloc(saveBytes));
+    ix.ImgData_CalSave = static_cast<uint32_t *>(malloc(calCount * sizeof(uint32_t)));
+    ix.ImgData_FB      = static_cast<uint16_t *>(malloc(calCount * sizeof(uint16_t)));
+
+    if(!ix.ImgData || !ix.ImgData_Last || !ix.ImgData_GPS || !ix.ImgData_Save ||
+       !ix.ImgData_Dark || !ix.ImgData_CalSave || !ix.ImgData_FB)
+    {
+        freeImageBuffers();
+        // 注意：两个调用点目前没有检查本函数的返回值，这里先给出提示并返回 false，
+        // 后续应让调用方在失败时关闭相机/停止线程，避免继续使用空缓冲区。
+        QMessageBox::critical(this, tr("Warning"),
+                              tr("Not enough memory for image buffers!"), QMessageBox::Ok);
+        return false;
+    }
 
     if(qImg_show)
     {

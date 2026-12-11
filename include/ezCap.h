@@ -486,6 +486,9 @@ public:
 
 
 private:
+    // 释放 getParamsFromCamera 中用 malloc 申请的图像缓冲区（临时方案，配对 free）
+    void freeImageBuffers();
+
     // The GUI slot owns the operation until its worker has actually finished.
     bool emmcOperationActive = false;
     bool emmcSlotActive = false;
