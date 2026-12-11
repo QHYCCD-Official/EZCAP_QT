@@ -1,4 +1,4 @@
-﻿#include "managementMenu.h"
+#include "managementMenu.h"
 #include "ui_managementMenu.h"
 #include "ezCap.h"
 #include "planner.h"
@@ -33,14 +33,78 @@
 
 ManagementMenu *managerMenu;
 extern struct IX ix;
+#include <QTimer>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QStandardPaths>
+#include <QDesktopServices>
+#include <QStorageInfo>
+#include <QUrl>
+
+#include "highSpeedSaver.h"
+#include "calibrationAccumulator.h"
+#include "fitHeader.h"
+
 extern qhyccd_handle *camhandle;
+
+/* 把秒数格式化成 mm:ss / hh:mm:ss */
+static QString formatCaptureDuration(double seconds)
+{
+    if(seconds < 0.0)
+        seconds = 0.0;
+
+    const qint64 total = qint64(seconds + 0.5);
+    const qint64 hours = total / 3600;
+    const qint64 mins  = (total % 3600) / 60;
+    const qint64 secs  = total % 60;
+
+    if(hours > 0)
+        return QString("%1:%2:%3").arg(hours)
+                .arg(mins, 2, 10, QLatin1Char('0'))
+                .arg(secs, 2, 10, QLatin1Char('0'));
+
+    return QString("%1:%2").arg(mins, 2, 10, QLatin1Char('0'))
+            .arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+/* 字节数格式化 */
+static QString formatByteSize(qint64 bytes)
+{
+    const double kb = 1024.0;
+
+    if(bytes < qint64(kb))              return QString("%1 B").arg(bytes);
+    if(bytes < qint64(kb * kb))         return QString("%1 KB").arg(bytes / kb, 0, 'f', 1);
+    if(bytes < qint64(kb * kb * kb))    return QString("%1 MB").arg(bytes / (kb * kb), 0, 'f', 1);
+    if(bytes < qint64(kb * kb * kb * kb)) return QString("%1 GB").arg(bytes / (kb * kb * kb), 0, 'f', 2);
+
+    return QString("%1 TB").arg(bytes / (kb * kb * kb * kb), 0, 'f', 2);
+}
 extern QMutex capImgMutex;
+
+// 曝光输入框的统一格式：最多保留 6 位小数（1 微秒分辨率），末尾多余的 0 去掉。
+// 例：1200 -> "1200"，0.5 -> "0.5"，0.123456 -> "0.123456"，2.46 -> "2.46"
+static QString formatExposureText(double value)
+{
+    QString text = QString::number(value, 'f', 6);
+    while(text.endsWith(QLatin1Char('0')))
+        text.chop(1);
+    if(text.endsWith(QLatin1Char('.')))
+        text.chop(1);
+    if(text.isEmpty())
+        text = QStringLiteral("0");
+    return text;
+}
 
 ManagementMenu::ManagementMenu(QWidget *parent) :
     QWidget(parent),
     ui(new Ui::ManagementMenu)
 {
     ui->setupUi(this);
+
+    //默认是单帧模式（ix.camStreamMode == 0），Preview/Focus 面板与 Capture 一起显示；
+    //连续模式连接相机后由 camera_connected() 统一隐藏
+    ui->grpBox_preview->setVisible(true);
+    ui->grpBox_focus->setVisible(true);
 
     //-------------------preview layout---------------------------
     QGridLayout *widgetPreviewLayout = new QGridLayout;
@@ -145,16 +209,48 @@ ManagementMenu::ManagementMenu(QWidget *parent) :
     ui->grpBox_capture->setLayout(grpBoxCaptureLayout);
     ui->grpBox_capture->setFixedWidth(261);
 
+    //-------------- camera chooser ------------------
+    QGridLayout *cameraLayout = new QGridLayout;
+    cameraLayout->setContentsMargins(5, 1, 5, 1);
+    cameraLayout->setSpacing(5);
+
+    cameraLayout->addWidget(ui->comboBox_cameraChooser, 0, 0, 1, 1);
+    ui->widget_cameraChooser->setLayout(cameraLayout);
+
+    QGridLayout *grpBoxCameraLayout = new QGridLayout;
+    grpBoxCameraLayout->setContentsMargins(0, 0, 0, 0);
+    grpBoxCameraLayout->setSpacing(0);
+    grpBoxCameraLayout->addWidget(ui->head_cameraChooser, 0, 0, 1, 1);
+    grpBoxCameraLayout->addWidget(ui->widget_cameraChooser, 1, 0, 1, 1);
+    ui->groupBox_cameraChooser->setLayout(grpBoxCameraLayout);
+    ui->groupBox_cameraChooser->setFixedWidth(261);
+
+    //Camera Chooser 面板不再显示：单帧/连续模式、连接相机与否都隐藏
+    ui->groupBox_cameraChooser->setVisible(false);
+
+    //启动时默认收起：只显示折叠头，内容隐藏
+    ui->head_cameraChooser->setChecked(false);
+    ui->widget_cameraChooser->setVisible(false);
+
     //------------save --------------------------------------
     QGridLayout *saveLayout = new QGridLayout;
     saveLayout->setContentsMargins(5, 1, 5, 1);
     saveLayout->setSpacing(5);
 
-    saveLayout->addWidget(ui->btnOpenSaveFolder,    0, 0, 1, 1);
-    saveLayout->addWidget(ui->btnSnapShot,          1, 0, 1, 1);
-    saveLayout->addWidget(ui->comBoxSnapshotFormat, 1, 1, 1, 1);
-    saveLayout->addWidget(ui->btnStartSaveCap,      2, 0, 1, 1);
-    saveLayout->addWidget(ui->comBoxCapFormat,      2, 1, 1, 1);
+    saveLayout->addWidget(ui->btnOpenSaveFolder,           0, 0, 1, 2);
+    saveLayout->addWidget(ui->btnStartSaveCap,             1, 0, 1, 1);
+    saveLayout->addWidget(ui->comBoxCapFormat,             1, 1, 1, 1);
+    saveLayout->addWidget(ui->line,                        2, 0, 1, 2);
+    saveLayout->addWidget(ui->btnOpenSaveFolderFrame,      3, 0, 1, 2);
+    saveLayout->addWidget(ui->comBoxSnapshotFormat,        4, 0, 1, 2);
+    saveLayout->addWidget(ui->btnSnapShot,                 5, 0, 1, 1);
+    saveLayout->addWidget(ui->pushButton_FrameCapture,     6, 0, 1, 1);
+    saveLayout->addWidget(ui->comboBox_FrameCaptureOption, 6, 1, 1, 1);
+    saveLayout->addWidget(ui->lineEdit_FrameCaptureTime,   7, 0, 1, 1);
+    saveLayout->addWidget(ui->comboBox_FrameCaptureUnit,   7, 1, 1, 1);
+    saveLayout->addWidget(ui->spinBox_FrameCaptureCount,   8, 0, 1, 2);
+    saveLayout->addWidget(ui->label_CaptureInfo,           9, 0, 1, 2);
+    saveLayout->addWidget(ui->label_DiskInfo,             10, 0, 1, 2);
     ui->widget_save->setLayout(saveLayout);
 
     QGridLayout *grpBoxSaveLayout = new QGridLayout;
@@ -373,16 +469,20 @@ ManagementMenu::ManagementMenu(QWidget *parent) :
     mainLayout->setContentsMargins(5, 0, 5, 5);
     mainLayout->setSpacing(0);
     mainLayout->setSizeConstraint(QLayout::SetFixedSize);
-    mainLayout->addWidget(ui->grpBox_preview,         0, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_focus,           1, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_capture,         2, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_save,            3, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_liveImageFormat, 4, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_liveCameraSetup, 5, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_liveImageSetup,  6, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_Roi,             7, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_screenView,      8, 0, 1, 2);
-    mainLayout->addWidget(ui->grpBox_hist,            9, 0, 1, 2);
+    mainLayout->addWidget(ui->groupBox_cameraChooser, 0, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_preview,         1, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_focus,           2, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_capture,         3, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_save,            4, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_liveImageFormat, 5, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_liveCameraSetup, 6, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_liveImageSetup,  7, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_Roi,             8, 0, 1, 2);
+
+    //Region of Interest 面板在单帧/连续模式下都不再显示
+    ui->grpBox_Roi->setVisible(false);
+    mainLayout->addWidget(ui->grpBox_screenView,      9, 0, 1, 2);
+    mainLayout->addWidget(ui->grpBox_hist,           10, 0, 1, 2);
     setLayout(mainLayout);
     setMinimumWidth(287);
 
@@ -390,7 +490,7 @@ ManagementMenu::ManagementMenu(QWidget *parent) :
     cmenu_captureExp = NULL;
 
     ui->cBox_autoStretchList->clear();
-    ui->cBox_autoStretchList->addItem(QString("Noise Floor"));
+    ui->cBox_autoStretchList->addItem(QStringLiteral("Noise Floor"));
     ui->cBox_autoStretchList->addItem(QString("BackGround Level"));
     ui->cBox_autoStretchList->addItem(QString("3times BackGround"));
     ui->cBox_autoStretchList->addItem(QString("10times BackGround"));
@@ -401,6 +501,7 @@ ManagementMenu::ManagementMenu(QWidget *parent) :
     ui->cBox_autoStretchList->addItem(QString("OverScan X32"));
     ui->cBox_autoStretchList->addItem(QString("OverScan X16"));
     ui->cBox_autoStretchList->addItem(QString("OverScan X8"));
+    ui->cBox_autoStretchList->addItem(tr("Auto (Percentile)"), StretchMode_Percentile);
 
 
     //-----------------初始设置管理菜单中子项不显示----------------------
@@ -427,27 +528,52 @@ ManagementMenu::ManagementMenu(QWidget *parent) :
 
     ui->cBox_autoStretchList->setView(new QListView());  //结合style.qss中设置item高度
 
+    //按当前 Frame Capture 选项初始化各输入控件的可用状态（默认“无限”，三者都禁用）
+    on_comboBox_FrameCaptureOption_currentIndexChanged(ui->comboBox_FrameCaptureOption->currentIndex());
+
+    //Frame Capture：定时刷新拍摄信息与磁盘信息
+    frameCapTimer = new QTimer(this);
+    frameCapTimer->setInterval(300);
+    connect(frameCapTimer, &QTimer::timeout, this, &ManagementMenu::updateFrameCaptureInfo);
+
+    connect(HighSpeedSaver::instance(), &HighSpeedSaver::writeFailed, this,
+            [this](const QString &message) {
+        qWarning() << message;
+        if(frameCapRunning)
+            ui->label_CaptureInfo->setText(tr("Capture: write failed,\ncheck the disk and log"));
+    });
+
+    frameCapRunning    = false;
+    frameCapMode       = 0;
+    frameCapSeconds    = 0.0;
+    frameCapFrames     = 0;
+    frameCapLastDiskMs = 0;
+    frameCapElapsedMs  = 0;
+
+    updateFrameDiskInfo();
+
 #if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
     QRegularExpression rxInt("[0-9]+$");
     QValidator *regInt = new QRegularExpressionValidator(rxInt, this);
-    QRegularExpression rxExposure("^(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$");
+    //曝光时间允许小数，小数位数不限：12、12.、12.5、.5、0.125、2.3456 都合法
+    QRegularExpression rxExposure("^\\d*\\.?\\d*$");
     QValidator *regExposure = new QRegularExpressionValidator(rxExposure, this);
 #else
     QRegExp rxInt("[0-9]+$");
     QValidator *regInt = new QRegExpValidator(rxInt, this);
-    QRegExp rxExposure("^(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$");
+    QRegExp rxExposure("^\\d*\\.?\\d*$");
     QValidator *regExposure = new QRegExpValidator(rxExposure, this);
 #endif
     ui->lineEdit_Gain_preview->setValidator(regInt);
     ui->lineEdit_Offset_preview->setValidator(regInt);
-    ui->lineEdit_exposure_preview->setValidator(regInt);
+    ui->lineEdit_exposure_preview->setValidator(regExposure);//曝光允许 1 位小数
     ui->lineEdit_Gain_focus->setValidator(regInt);
     ui->lineEdit_Offset_focus->setValidator(regInt);
-    ui->lineEdit_exposure_focus->setValidator(regInt);
+    ui->lineEdit_exposure_focus->setValidator(regExposure);//曝光允许 1 位小数
     ui->lineEdit_Gain_capture->setValidator(regInt);
     ui->lineEdit_Offset_capture->setValidator(regInt);
     ui->lineEdit_exposure_capture->setValidator(regExposure);
-    ui->lineEditLiveExp->setValidator(regInt);
+    ui->lineEditLiveExp->setValidator(regExposure);//曝光允许 1 位小数
     ui->lineEditLiveGain->setValidator(regInt);
     ui->lineEditLiveOffset->setValidator(regInt);
     ui->lineEditLiveTraffic->setValidator(regInt);
@@ -477,6 +603,12 @@ ManagementMenu::~ManagementMenu()
 void ManagementMenu::resetUI()
 {
     ui->retranslateUi(this);
+    const int percentileIndex = ui->cBox_autoStretchList->findData(StretchMode_Percentile);
+    ui->cBox_autoStretchList->setItemText(percentileIndex, tr("Auto (Percentile)"));
+
+    // 按钮文字不再充当状态，语言切换后按实际状态恢复文字
+    ui->btnStartSaveCap->setText(ui->btnStartSaveCap->property("capturing").toBool()
+                                 ? tr("Stop Capture") : tr("Start Capture"));
 }
 
 void ManagementMenu::camera_connected()
@@ -515,28 +647,28 @@ void ManagementMenu::camera_connected()
 
             ui->comboBox_color_capture->blockSignals(true);
             ui->comboBox_color_capture->clear();
-            ui->comboBox_color_capture->addItem("ON");
-            ui->comboBox_color_capture->addItem("OFF");
-            ui->comboBox_color_capture->addItem("Bayer GBBR");
-            ui->comboBox_color_capture->addItem("Bayer GRBG");
-            ui->comboBox_color_capture->addItem("Bayer BGGR");
-            ui->comboBox_color_capture->addItem("Bayer RGGB");
+            ui->comboBox_color_capture->addItem(tr("ON"));
+            ui->comboBox_color_capture->addItem(tr("OFF"));
+            ui->comboBox_color_capture->addItem(tr("Bayer GBBR"));
+            ui->comboBox_color_capture->addItem(tr("Bayer GRBG"));
+            ui->comboBox_color_capture->addItem(tr("Bayer BGGR"));
+            ui->comboBox_color_capture->addItem(tr("Bayer RGGB"));
 
             if(ix.IsCvtColor)
             {
-                ui->comboBox_color_capture->setCurrentText("ON");
+                ui->comboBox_color_capture->setCurrentIndex(0);
                 ui->comboBox_color_capture->setEnabled(true);
 
                 if(ix.BinX != 1 && ix.BinY != 1)
                 {
-                    ui->comboBox_color_capture->setCurrentText("OFF");
+                    ui->comboBox_color_capture->setCurrentIndex(1);
                     ui->comboBox_color_capture->setEnabled(false);
                 }
                 lastBayer = "ON";
             }
             else
             {
-                ui->comboBox_color_capture->setCurrentText("OFF");
+                ui->comboBox_color_capture->setCurrentIndex(1);
                 lastBayer = "OFF";
             }
             ui->comboBox_color_capture->blockSignals(false);
@@ -769,15 +901,15 @@ void ManagementMenu::camera_connected()
                 if(ix.ExpTime > 1000) ix.ExpTime = 1000;
             }
             ui->hSlider_exposure_preview->setValue(ix.ExpTime);
-            ui->lineEdit_exposure_preview->setText(QString::number(ix.ExpTime));
+            ui->lineEdit_exposure_preview->setText(formatExposureText(ix.ExpTime));
             ui->hSlider_exposure_focus->setValue(ix.ExpTime);
-            ui->lineEdit_exposure_focus->setText(QString::number(ix.ExpTime));
+            ui->lineEdit_exposure_focus->setText(formatExposureText(ix.ExpTime));
             if(ix.ExpUnit == 1.0) ui->comBoxSingleUnit->setCurrentText("1~1000 us");
             if(ix.ExpUnit == 1000.0) ui->comBoxSingleUnit->setCurrentText("1~1000 ms");
             if(ix.ExpUnit == 1000000.0) ui->comBoxSingleUnit->setCurrentText("1~1200 s");
             if(ix.ExpUnit == 60000000.0) ui->comBoxSingleUnit->setCurrentText("20~180 min");
             ui->hSlider_exposure_capture->setValue(ix.ExpTime);
-            ui->lineEdit_exposure_capture->setText(QString::number(ix.ExpTime));
+            ui->lineEdit_exposure_capture->setText(formatExposureText(ix.ExpTime));
 
             ui->lineEdit_exposure_preview->blockSignals(false);
             ui->hSlider_exposure_preview->blockSignals(false);
@@ -810,11 +942,13 @@ void ManagementMenu::camera_connected()
         ui->img_screenView->setFixedSize(ui->img_screenView->width(), ui->img_screenView->width() * ix.RoiH / ix.RoiW);
 
         // 显示单帧模式控件，隐藏连续模式控件
+        ui->groupBox_cameraChooser->setVisible(false);
         ui->grpBox_save->setVisible(false);
         ui->grpBox_liveImageFormat->setVisible(false);
         ui->grpBox_liveCameraSetup->setVisible(false);
         ui->grpBox_liveImageSetup->setVisible(false);
 
+        //单帧模式下 Preview / Focus / Capture 三个面板都显示，可各自展开
         ui->grpBox_preview->setVisible(true);
         ui->grpBox_focus->setVisible(true);
         ui->grpBox_capture->setVisible(true);
@@ -827,8 +961,9 @@ void ManagementMenu::camera_connected()
         ui->head_screenView->setCheckable(true);
         ui->head_hist->setCheckable(true);
 
-        //goto Preview mode in default.
-        ui->head_preview->click();
+        //单帧模式连接相机后默认展开 Capture 菜单
+        ui->head_capture->setChecked(false);
+        ui->head_capture->click();
         ui->head_screenView->click();
         ui->head_hist->click();
     }
@@ -1085,7 +1220,7 @@ void ManagementMenu::camera_connected()
             if(ix.ExpUnit == 1000000.0) ui->comBoxLiveUnit->setCurrentText("1~1200 s");
             if(ix.ExpUnit == 60000000.0) ui->comBoxLiveUnit->setCurrentText("20~180 min");
             ui->sliderLiveExposure->setValue(ix.ExpTime);
-            ui->lineEditLiveExp->setText(QString::number(ix.ExpTime));
+            ui->lineEditLiveExp->setText(formatExposureText(ix.ExpTime));
 
             ui->lineEditLiveExp->blockSignals(false);
             ui->comBoxLiveUnit->blockSignals(false);
@@ -1433,6 +1568,10 @@ void ManagementMenu::camera_connected()
         ui->grpBox_capture->setVisible(false);
         ui->grpBox_screenView->setVisible(false);
 
+        //Camera Chooser 面板不再显示
+        ui->groupBox_cameraChooser->setVisible(false);
+        ui->head_cameraChooser->setChecked(false);
+        ui->widget_cameraChooser->setVisible(false);
         ui->grpBox_save->setVisible(true);
         ui->grpBox_liveImageFormat->setVisible(true);
         ui->grpBox_liveCameraSetup->setVisible(true);
@@ -1457,6 +1596,10 @@ void ManagementMenu::camera_connected()
 
 void ManagementMenu::camera_disconnected()
 {
+    //断开相机前先结束正在进行的连续存盘，避免写盘线程还在等帧
+    if(frameCapRunning)
+        stopFrameCapture();
+
     if(ui->head_preview->isChecked())
     {
         ui->head_preview->click();
@@ -1500,6 +1643,7 @@ void ManagementMenu::camera_disconnected()
         ui->head_hist->click();
     }
 
+    //断开相机后回到无相机时的默认面板：Preview / Focus / Capture 都显示
     ui->grpBox_preview->setVisible(true);
     ui->grpBox_focus->setVisible(true);
     ui->grpBox_capture->setVisible(true);
@@ -1536,7 +1680,7 @@ double ManagementMenu::applyClampedExposure(double expUs, double unit, QSlider *
         if(lineEdit)
         {
             lineEdit->blockSignals(true);
-            lineEdit->setText(QString::number(display));
+            lineEdit->setText(formatExposureText(display));//最多 1 位小数
             lineEdit->blockSignals(false);
         }
         if(slider)
@@ -1555,6 +1699,361 @@ double ManagementMenu::applyClampedExposure(double expUs, double unit, QSlider *
     return clamped;
 }
 
+/**
+ * @brief ManagementMenu::applyExposureValue
+ * 把输入框里输入的曝光值（单位为 unit）约束到相机 ExpTime_Min/Max，写回 ix.ExpTime，
+ * 并把滑条同步到最接近的整数刻度。
+ * 特意不修改输入框文字：用户输入 "0" -> "0." -> "0.5" 的过程中，
+ * 若每次都按范围回写文本，"0" 会被立刻改成下限值，小数就永远输不进去。
+ * @return 约束后的曝光值（单位 us），可直接交给 SetQHYCCDParam(CONTROL_EXPOSURE)
+ */
+double ManagementMenu::applyExposureValue(double value, double unit, QSlider *slider)
+{
+    if(unit <= 0.0)
+        return value;
+
+    const double clampedUs = ClampExposureUs(value * unit);
+    ix.ExpTime = clampedUs / unit;
+
+    if(slider)
+    {
+        int v = qRound(ix.ExpTime);
+        if(v < slider->minimum())
+            v = slider->minimum();
+        if(v > slider->maximum())
+            v = slider->maximum();
+
+        slider->blockSignals(true);
+        slider->setValue(v);
+        slider->blockSignals(false);
+    }
+
+    return clampedUs;
+}
+
+/**
+ * @brief ManagementMenu::normalizeExposureLineEdit
+ * 输入结束（回车或焦点离开）时调用：把文字规范成最多 1 位小数，
+ * 并把超出相机范围的值纠正过来，避免"显示值"和"实际生效值"不一致。
+ */
+void ManagementMenu::normalizeExposureLineEdit(QLineEdit *lineEdit, QSlider *slider, double unit)
+{
+    if(lineEdit == NULL || lineEdit->text().isEmpty())
+        return;
+
+    bool ok = false;
+    const double value = lineEdit->text().toDouble(&ok);
+    if(!ok)
+    {
+        //输入的不是一个完整数字（例如 "."），退回当前生效值
+        lineEdit->blockSignals(true);
+        lineEdit->setText(formatExposureText(ix.ExpTime));
+        lineEdit->blockSignals(false);
+        return;
+    }
+
+    applyExposureValue(value, unit, slider);
+
+    const QString text = formatExposureText(ix.ExpTime);
+    if(lineEdit->text() != text)
+    {
+        lineEdit->blockSignals(true);
+        lineEdit->setText(text);
+        lineEdit->blockSignals(false);
+    }
+}
+
+
+/*
+ * Frame Capture 选项决定哪些输入控件可用：
+ *   0 无限     ：时长、单位、帧数全部禁用
+ *   1 限定时长 ：启用时长与单位，禁用帧数
+ *   2 限定帧数 ：启用帧数，禁用时长与单位
+ */
+void ManagementMenu::on_comboBox_FrameCaptureOption_currentIndexChanged(int index)
+{
+    const bool timeEnabled  = (index == 1);
+    const bool countEnabled = (index == 2);
+
+    ui->lineEdit_FrameCaptureTime->setEnabled(timeEnabled);
+    ui->comboBox_FrameCaptureUnit->setEnabled(timeEnabled);
+    ui->spinBox_FrameCaptureCount->setEnabled(countEnabled);
+}
+
+/* 快照 / Frame Capture 图像的保存目录（与 Snapshot 保持一致） */
+QString ManagementMenu::frameCaptureDirectory() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)
+            + "/EZCAP Captures/Images";
+}
+
+/* 打开保存目录：不存在则先创建 */
+void ManagementMenu::on_btnOpenSaveFolderFrame_clicked()
+{
+    const QString dir = frameCaptureDirectory();
+    QDir().mkpath(dir);
+
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::toNativeSeparators(dir)));
+}
+
+/* Frame Capture 按钮：未拍摄时开始，拍摄中则停止 */
+void ManagementMenu::on_pushButton_FrameCapture_clicked()
+{
+    if(frameCapRunning)
+    {
+        stopFrameCapture();
+        return;
+    }
+
+    startFrameCapture();
+}
+
+void ManagementMenu::startFrameCapture()
+{
+    if(ix.camStreamMode != 1 || !ix.isConnected)
+    {
+        QMessageBox::warning(this, tr("Frame Capture"),
+                             tr("Frame Capture is only available in continuous mode with a camera connected."));
+        return;
+    }
+
+    if(CalibrationAccumulator::instance()->isActive())
+    {
+        QMessageBox::warning(this, tr("Frame Capture"),
+                             tr("Calibration capture is running, please wait."));
+        return;
+    }
+
+    const int mode = ui->comboBox_FrameCaptureOption->currentIndex();
+
+    double  seconds = 0.0;
+    quint64 frames  = 0;
+
+    if(mode == 1)
+    {
+        bool ok = false;
+        const double value = ui->lineEdit_FrameCaptureTime->text().trimmed().toDouble(&ok);
+        if(!ok || value <= 0.0)
+        {
+            QMessageBox::warning(this, tr("Frame Capture"), tr("Please enter a valid duration."));
+            return;
+        }
+
+        const int unit = ui->comboBox_FrameCaptureUnit->currentIndex();
+        seconds = value * ((unit == 2) ? 3600.0 : ((unit == 1) ? 60.0 : 1.0));
+    }
+    else if(mode == 2)
+    {
+        frames = static_cast<quint64>(ui->spinBox_FrameCaptureCount->value());
+        if(frames == 0)
+        {
+            QMessageBox::warning(this, tr("Frame Capture"), tr("Please enter a valid frame count."));
+            return;
+        }
+    }
+
+    //本次拍摄单独建一个文件夹：年月日时分秒毫秒 + 拍摄规则
+    const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmsszzz");
+    const QString rule  = ui->comboBox_FrameCaptureOption->currentText();
+    const QString directory = QString("%1/%2-%3")
+            .arg(frameCaptureDirectory())
+            .arg(stamp)
+            .arg(rule);
+
+    const QString format = ui->comBoxSnapshotFormat->currentText();
+
+    const size_t frameCapacity = static_cast<size_t>((ix.ImageW_Max + 3) / 4 * 4) *
+                                 static_cast<size_t>(ix.ImageH_Max) * 3;
+
+    //文件夹里已经带时间戳与规则，文件名只保留相机型号 + 序号
+    const QString baseName = ix.CamModel;
+
+    QStorageInfo storage(frameCaptureDirectory());
+    if(!storage.isValid() || storage.bytesAvailable() < (1LL << 30))
+    {
+        QMessageBox::warning(this, tr("Frame Capture"), tr("Not enough free disk space."));
+        return;
+    }
+
+    const quint64 framesLimit = (mode == 2) ? frames : 0;
+    const qint64  durationMs  = (mode == 1) ? qint64(seconds * 1000.0) : 0;
+
+    //FIT 的头只能在 GUI 线程从 FitHeader 表格里取，取好后交给写盘线程，
+    //线程里只写字节，不再碰 Qt 控件
+    QByteArray fitsHeader;
+    if(format.compare(QLatin1String("FIT"), Qt::CaseInsensitive) == 0 && fitHeader_dialog != NULL)
+    {
+        fitsHeader = fitHeader_dialog->buildLiveHeaderBlock((int)ix.FrameW, (int)ix.FrameH,
+                                                            (int)ix.FrameB, (int)ix.FrameC);
+    }
+
+    QString error;
+    if(!HighSpeedSaver::instance()->start(directory, baseName, format, frameCapacity,
+                                          framesLimit, durationMs, fitsHeader, error))
+    {
+        QMessageBox::warning(this, tr("Frame Capture"), error);
+        return;
+    }
+
+    frameCapMode       = mode;
+    frameCapSeconds    = seconds;
+    frameCapFrames     = frames;
+    frameCapRunning    = true;
+    frameCapLastDiskMs = 0;
+    frameCapElapsedMs  = 0;
+    frameCapElapsed.start();
+
+    applyFrameCaptureUiState(true);
+    updateFrameCaptureInfo();
+    frameCapTimer->start(300);
+}
+
+void ManagementMenu::stopFrameCapture()
+{
+    if(!frameCapRunning)
+        return;
+
+    frameCapElapsedMs = frameCapElapsed.elapsed();
+    frameCapRunning = false;
+    frameCapTimer->stop();
+
+    ui->label_CaptureInfo->setText(tr("Capture: stopping,\nwriting the queued frames..."));
+    QCoreApplication::processEvents();
+
+    HighSpeedSaver::instance()->stop();
+
+    applyFrameCaptureUiState(false);
+
+    updateFrameCaptureInfo();
+    updateFrameDiskInfo();
+}
+
+/* 拍摄期间锁定相关控件 */
+void ManagementMenu::applyFrameCaptureUiState(bool capturing)
+{
+    ui->pushButton_FrameCapture->setText(capturing ? tr("Stop Capture") : tr("Frame Capture"));
+
+    ui->pBtn_capture->setEnabled(!capturing);
+    ui->btnSnapShot->setEnabled(!capturing);
+    ui->comBoxSnapshotFormat->setEnabled(!capturing);
+
+    if(capturing)
+    {
+        ui->comboBox_FrameCaptureOption->setEnabled(false);
+        ui->lineEdit_FrameCaptureTime->setEnabled(false);
+        ui->comboBox_FrameCaptureUnit->setEnabled(false);
+        ui->spinBox_FrameCaptureCount->setEnabled(false);
+    }
+    else
+    {
+        ui->comboBox_FrameCaptureOption->setEnabled(true);
+        on_comboBox_FrameCaptureOption_currentIndexChanged(ui->comboBox_FrameCaptureOption->currentIndex());
+    }
+}
+
+/* 定时刷新拍摄信息，并处理到达上限后自动停止 */
+void ManagementMenu::updateFrameCaptureInfo()
+{
+    const HighSpeedSaver::Statistics st = HighSpeedSaver::instance()->statistics();
+    const quint64 accepted = st.saved + st.failed + st.pending;
+
+    const qint64 elapsedMs = frameCapRunning ? frameCapElapsed.elapsed() : frameCapElapsedMs;
+    const double elapsedSec = elapsedMs / 1000.0;
+
+    if(frameCapRunning)
+    {
+        if(frameCapMode == 1)
+        {
+            const double remain = frameCapSeconds - elapsedSec;
+
+            ui->label_CaptureInfo->setText(tr("Capture: remaining %1 / %2\nCaptured %3 frames, dropped %4")
+                    .arg(formatCaptureDuration(remain))
+                    .arg(formatCaptureDuration(frameCapSeconds))
+                    .arg(accepted)
+                    .arg(st.dropped));
+
+            if(remain <= 0.0)
+            {
+                stopFrameCapture();
+                return;
+            }
+        }
+        else if(frameCapMode == 2)
+        {
+            ui->label_CaptureInfo->setText(tr("Capture: %1 / %2 frames\nElapsed %3, dropped %4")
+                    .arg(accepted)
+                    .arg(frameCapFrames)
+                    .arg(formatCaptureDuration(elapsedSec))
+                    .arg(st.dropped));
+
+            if(accepted >= frameCapFrames)
+            {
+                stopFrameCapture();
+                return;
+            }
+        }
+        else
+        {
+            ui->label_CaptureInfo->setText(tr("Capture: %1 frames, %2\nDropped %3")
+                    .arg(accepted)
+                    .arg(formatCaptureDuration(elapsedSec))
+                    .arg(st.dropped));
+        }
+    }
+    else if(accepted > 0 || st.dropped > 0)
+    {
+        ui->label_CaptureInfo->setText(tr("Capture: finished, %1 frames\nElapsed %2")
+                .arg(st.saved)
+                .arg(formatCaptureDuration(elapsedSec)));
+    }
+
+    if(frameCapLastDiskMs == 0 || (elapsedMs - frameCapLastDiskMs) >= 2000)
+    {
+        frameCapLastDiskMs = elapsedMs;
+        updateFrameDiskInfo();
+    }
+}
+
+/* 磁盘信息：剩余容量 / 总容量 / 还能存多少帧 */
+void ManagementMenu::updateFrameDiskInfo()
+{
+    const QString dir = frameCaptureDirectory();
+
+    QStorageInfo storage(dir);
+    if(!storage.isValid() || storage.bytesTotal() <= 0)
+    {
+        ui->label_DiskInfo->setText(tr("Disk: information unavailable"));
+        return;
+    }
+
+    const qint64 freeBytes  = storage.bytesAvailable();
+    const qint64 totalBytes = storage.bytesTotal();
+
+    //剩余空间过低时自动停止，避免把系统盘写满
+    if(frameCapRunning && freeBytes < (512LL << 20))
+    {
+        stopFrameCapture();
+        ui->label_CaptureInfo->setText(tr("Capture: stopped,\nfree disk space too low"));
+        return;
+    }
+
+    const size_t frameBytes = HighSpeedSaver::bytesPerFrame(ix.FrameW, ix.FrameH, ix.FrameB, ix.FrameC);
+
+    if(frameBytes == 0)
+    {
+        ui->label_DiskInfo->setText(tr("Disk: free %1 / total %2")
+                .arg(formatByteSize(freeBytes))
+                .arg(formatByteSize(totalBytes)));
+        return;
+    }
+
+    const qint64 framesLeft = freeBytes / static_cast<qint64>(frameBytes);
+
+    ui->label_DiskInfo->setText(tr("Disk: free %1 / total %2\napprox. %3 frames")
+            .arg(formatByteSize(freeBytes))
+            .arg(formatByteSize(totalBytes))
+            .arg(framesLeft));
+}
 
 void ManagementMenu::CollapseSettingPanels()
 {
@@ -2251,18 +2750,22 @@ void ManagementMenu::on_hSlider_exposure_preview_valueChanged(int value)
 
 void ManagementMenu::on_lineEdit_exposure_preview_textChanged(const QString &arg1)
 {
-    if(arg1 == "") return;
+    bool ok = false;
+    const double exposure = arg1.toDouble(&ok);
+    if(arg1.isEmpty() || !ok)
+        return;//用户还在输入（例如只敲了 "."），先不处理
 
-    if(ui->lineEdit_exposure_preview->text().toInt() > ui->hSlider_exposure_preview->maximum())
-        ui->lineEdit_exposure_preview->setText(QString::number(ui->hSlider_exposure_preview->maximum()));
-    if(ui->lineEdit_exposure_preview->text().toInt() < ui->hSlider_exposure_preview->minimum())
-        ui->lineEdit_exposure_preview->setText(QString::number(ui->hSlider_exposure_preview->minimum()));
-
+    //预览页只做滑条联动：不改写文字、不动 ix.ExpTime，
+    //否则输入小数时会被"按下限回填"打断（"0"->"0."->"0.5" 走不通）
     ui->hSlider_exposure_preview->blockSignals(true);
-    ui->hSlider_exposure_preview->setValue(ui->lineEdit_exposure_preview->text().toInt());
+    ui->hSlider_exposure_preview->setValue(qRound(exposure));
     ui->hSlider_exposure_preview->blockSignals(false);
+}
 
-//    ix.ExpTime = ui->lineEdit_exposure_preview->text().toDouble();
+void ManagementMenu::on_lineEdit_exposure_preview_editingFinished()
+{
+    normalizeExposureLineEdit(ui->lineEdit_exposure_preview,
+                              ui->hSlider_exposure_preview, ix.ExpUnit);
 }
 
 //---------------------focus groupBox----------------------------------------------------
@@ -2423,18 +2926,24 @@ void ManagementMenu::on_hSlider_exposure_focus_valueChanged(int value)
 
 void ManagementMenu::on_lineEdit_exposure_focus_textChanged(const QString &arg1)
 {
-    if(arg1 == "") return;
+    bool ok = false;
+    const double exposure = arg1.toDouble(&ok);
+    if(arg1.isEmpty() || !ok)
+        return;//用户还在输入（例如只敲了 "."），先不处理
 
-    if(ui->lineEdit_exposure_focus->text().toInt() > ui->hSlider_exposure_focus->maximum())
-        ui->lineEdit_exposure_focus->setText(QString::number(ui->hSlider_exposure_focus->maximum()));
-    if(ui->lineEdit_exposure_focus->text().toInt() < ui->hSlider_exposure_focus->minimum())
-        ui->lineEdit_exposure_focus->setText(QString::number(ui->hSlider_exposure_focus->minimum()));
+    //对焦页沿用既有约定：输入框数值以 ms 为单位
+    ix.ExpTime = exposure;
 
+    //只同步滑条，不改写文字，保证小数可以正常输入
     ui->hSlider_exposure_focus->blockSignals(true);
-    ui->hSlider_exposure_focus->setValue(ui->lineEdit_exposure_focus->text().toInt());
+    ui->hSlider_exposure_focus->setValue(qRound(exposure));
     ui->hSlider_exposure_focus->blockSignals(false);
+}
 
-    ix.ExpTime = ui->lineEdit_exposure_focus->text().toDouble();
+void ManagementMenu::on_lineEdit_exposure_focus_editingFinished()
+{
+    normalizeExposureLineEdit(ui->lineEdit_exposure_focus,
+                              ui->hSlider_exposure_focus, 1000.0);
 }
 
 //---------------------capture groupBox----------------------------------------------------
@@ -2527,37 +3036,38 @@ void ManagementMenu::on_comboBox_readmode_capture_currentIndexChanged(int index)
 
 void ManagementMenu::on_comboBox_color_capture_currentIndexChanged(const QString &arg1)
 {
-    lastBayer = arg1;
+    // 按索引判断，而不是按显示文字：显示文字会随语言翻译变化，索引不会。
+    // 顺序固定为 ON, OFF, Bayer GBBR, Bayer GRBG, Bayer BGGR, Bayer RGGB
+    Q_UNUSED(arg1);
 
-    if(arg1 == "ON")
+    switch(ui->comboBox_color_capture->currentIndex())
     {
+    case 0://ON
         ix.IsCvtColor = true;
         ix.Bayer = ix.CamBayer;
-    }
-    else if(arg1 == "OFF")
-    {
+        break;
+    case 1://OFF
         ix.IsCvtColor = false;
         ix.Bayer = ix.CamBayer;
-    }
-    else if(arg1 == "Bayer GBBR")
-    {
+        break;
+    case 2://Bayer GBBR
         ix.IsCvtColor = true;
         ix.Bayer = BAYER_GB;//1;
-    }
-    else if(arg1 == "Bayer GRBG")
-    {
+        break;
+    case 3://Bayer GRBG
         ix.IsCvtColor = true;
         ix.Bayer = BAYER_GR;//2;
-    }
-    else if(arg1 == "Bayer BGGR")
-    {
+        break;
+    case 4://Bayer BGGR
         ix.IsCvtColor = true;
         ix.Bayer = BAYER_BG;//3;
-    }
-    else if(arg1 == "Bayer RGGB")
-    {
+        break;
+    case 5://Bayer RGGB
         ix.IsCvtColor = true;
         ix.Bayer = BAYER_RG;//4;
+        break;
+    default:
+        break;
     }
 }
 
@@ -2675,47 +3185,31 @@ void ManagementMenu::on_hSlider_exposure_capture_valueChanged(int value)
 
 void ManagementMenu::on_lineEdit_exposure_capture_textChanged(const QString &arg1)
 {
-    if(arg1 == "") return;
-
     bool ok = false;
-    double exposure = arg1.toDouble(&ok);
-    if(!ok) return;
+    const double exposure = arg1.toDouble(&ok);
+    if(arg1.isEmpty() || !ok)
+        return;//用户还在输入（例如只敲了 "."），先不处理
 
-    if(exposure > ui->hSlider_exposure_capture->maximum())
-    {
-        exposure = ui->hSlider_exposure_capture->maximum();
-        ui->lineEdit_exposure_capture->setText(QString::number(ui->hSlider_exposure_capture->maximum()));
-    }
-    if(exposure < ui->hSlider_exposure_capture->minimum())
-    {
-        exposure = ui->hSlider_exposure_capture->minimum();
-        ui->lineEdit_exposure_capture->setText(QString::number(ui->hSlider_exposure_capture->minimum()));
-    }
+    // 按相机 ExpTime_Min/Max 约束，写回 ix.ExpTime 并同步滑条；
+    // 不改写输入框文字，否则 "0"->"0."->"0.5" 的输入过程会被范围回填打断
+    applyExposureValue(exposure, ix.ExpUnit, ui->hSlider_exposure_capture);
+}
 
-    // 按相机 ExpTime_Min/Max 约束；若被约束会同步更新控件
-    double expUs = exposure * ix.ExpUnit;
-    double clampedUs = applyClampedExposure(expUs, ix.ExpUnit,
-                         ui->hSlider_exposure_capture, ui->lineEdit_exposure_capture);
-
-    // 未被相机约束时，仍保持滑条与输入框同步（输入框可保留小数）
-    if(qAbs(clampedUs - expUs) <= 1e-6)
-    {
-        ui->hSlider_exposure_capture->blockSignals(true);
-        ui->hSlider_exposure_capture->setValue(qRound(exposure));
-        ui->hSlider_exposure_capture->blockSignals(false);
-        ix.ExpTime = exposure;
-    }
+void ManagementMenu::on_lineEdit_exposure_capture_editingFinished()
+{
+    normalizeExposureLineEdit(ui->lineEdit_exposure_capture,
+                              ui->hSlider_exposure_capture, ix.ExpUnit);
 }
 
 void ManagementMenu::on_comBoxSingleUnit_currentTextChanged()
 {
-    if(ui->comBoxSingleUnit->currentText() == "1~1000 us")
+    if(ui->comBoxSingleUnit->currentIndex() == 0)
         ix.ExpUnit = 1.0;
-    else if(ui->comBoxSingleUnit->currentText() == "1~1000 ms")
+    else if(ui->comBoxSingleUnit->currentIndex() == 1)
         ix.ExpUnit = 1000.0;
-    else if(ui->comBoxSingleUnit->currentText() == "1~1200 s")
+    else if(ui->comBoxSingleUnit->currentIndex() == 2)
         ix.ExpUnit = 1000000.0;
-    else if(ui->comBoxSingleUnit->currentText() == "20~180 min")
+    else if(ui->comBoxSingleUnit->currentIndex() == 3)
         ix.ExpUnit = 60 * 1000000.0;
 
     if(ix.ExpUnit == 1000000.0)
@@ -3761,39 +4255,34 @@ void ManagementMenu::on_head_livecamerasetup_clicked(bool checked)
     ui->widget_livecamerasetup->setVisible(checked);
 }
 
+//-----------------------camera chooser-----------------------
+void ManagementMenu::on_head_cameraChooser_clicked(bool checked)
+{
+    ui->head_cameraChooser->setChecked(checked);
+    ui->widget_cameraChooser->setVisible(checked);
+}
+
 void ManagementMenu::on_lineEditLiveExp_textChanged(const QString &arg1)
 {
-    if(arg1 == "") return;
+    bool ok = false;
+    const double exposure = arg1.toDouble(&ok);
+    if(arg1.isEmpty() || !ok)
+        return;//用户还在输入（例如只敲了 "."），先不处理
 
-    uint32_t ret = QHYCCD_ERROR;
-//    double unit;
+    // 约束到相机范围，写回 ix.ExpTime 并同步滑条；不改写输入框文字，保证小数可输入
+    const double expUs = applyExposureValue(exposure, ix.ExpUnit, ui->sliderLiveExposure);
 
-//    if(ui->comBoxLiveUnit->currentIndex() == 0)
-//    {
-//        unit = 1000.0;
-//    }
-//    else if(ui->comBoxLiveUnit->currentIndex() == 1)
-//    {
-//        unit = 1000000.0;
-//    }
-//    else
-//    {
-//        unit = 60000000.0;
-//    }
+    const uint32_t ret = libqhyccd->SetQHYCCDParam(camhandle, CONTROL_EXPOSURE, expUs);
+    if(ret != QHYCCD_SUCCESS)
+    {
+        DBGOPT_WARNING("SetQHYCCDParam() CONTROL_EXPOSURE Failed! | ExpTime = %f us", expUs);
+    }
+}
 
-    if(ui->lineEditLiveExp->text().toInt() > ui->sliderLiveExposure->maximum())
-        ui->lineEditLiveExp->setText(QString::number(ui->sliderLiveExposure->maximum()));
-    if(ui->lineEditLiveExp->text().toInt() < ui->sliderLiveExposure->minimum())
-        ui->lineEditLiveExp->setText(QString::number(ui->sliderLiveExposure->minimum()));
-
-    ui->sliderLiveExposure->blockSignals(true);
-    ui->sliderLiveExposure->setValue(ui->lineEditLiveExp->text().toInt());
-    ui->sliderLiveExposure->blockSignals(false);
-
-    ix.ExpTime = ui->lineEditLiveExp->text().toDouble();
-    ret = libqhyccd->SetQHYCCDParam(camhandle, CONTROL_EXPOSURE,
-        applyClampedExposure(ix.ExpTime * ix.ExpUnit, ix.ExpUnit,
-                             ui->sliderLiveExposure, ui->lineEditLiveExp));
+void ManagementMenu::on_lineEditLiveExp_editingFinished()
+{
+    normalizeExposureLineEdit(ui->lineEditLiveExp,
+                              ui->sliderLiveExposure, ix.ExpUnit);
 }
 
 void ManagementMenu::on_sliderLiveExposure_valueChanged(int value)
@@ -3832,7 +4321,7 @@ void ManagementMenu::on_comBoxLiveUnit_currentIndexChanged(int index)
 
     ui->sliderLiveExposure->blockSignals(true);
     ui->lineEditLiveExp->blockSignals(true);
-    if(ui->comBoxLiveUnit->currentText() == "1~1000 us")
+    if(ui->comBoxLiveUnit->currentIndex() == 0)
     {
         ix.ExpUnit = 1.0;
         ui->sliderLiveExposure->setRange(1, 1000);
@@ -3843,7 +4332,7 @@ void ManagementMenu::on_comBoxLiveUnit_currentIndexChanged(int index)
             ix.ExpTime = 1000.0;
         }
     }
-    else if(ui->comBoxLiveUnit->currentText() == "1~1000 ms")
+    else if(ui->comBoxLiveUnit->currentIndex() == 1)
     {
         ix.ExpUnit = 1000.0;
         ui->sliderLiveExposure->setRange(1, 1000);
@@ -3860,7 +4349,7 @@ void ManagementMenu::on_comBoxLiveUnit_currentIndexChanged(int index)
             ix.ExpTime = 1.0;
         }
     }
-    else if(ui->comBoxLiveUnit->currentText() == "1~1200 s")
+    else if(ui->comBoxLiveUnit->currentIndex() == 2)
     {
         ix.ExpUnit = 1000000.0;
         ui->sliderLiveExposure->setRange(1, 1200);
@@ -3877,7 +4366,7 @@ void ManagementMenu::on_comBoxLiveUnit_currentIndexChanged(int index)
             ix.ExpTime = 1.0;
         }
     }
-    else if(ui->comBoxLiveUnit->currentText() == "20~180 min")
+    else if(ui->comBoxLiveUnit->currentIndex() == 3)
     {
         ix.ExpUnit = 60000000.0;
         ui->sliderLiveExposure->setRange(20, 180);
@@ -4626,7 +5115,9 @@ void ManagementMenu::on_pBtn_coarse_clicked()
 
 void ManagementMenu::on_cBox_autoStretchList_currentIndexChanged(int index)
 {
-    ix.autoStretchMode = index;
+    if(index < 0) return;
+    const QVariant mode = ui->cBox_autoStretchList->itemData(index);
+    ix.autoStretchMode = mode.isValid() ? mode.toInt() : index;
     iniFileParams.autoStretchMode = ix.autoStretchMode;
 
     ui->pBtn_auto_histogram->click();

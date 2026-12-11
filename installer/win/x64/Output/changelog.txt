@@ -1,0 +1,190 @@
+﻿Update Date （更新日期）: 2026-11-24
+V0.1.51.20
+Added: Loading window shown while the camera SDK is initializing; the ReadMode dialog now stays open while connecting and shows a busy progress bar.
+Fixed: crash after switching between array and single cameras before entering live mode; Snapshot in live mode left the button disabled and saved nothing; planner Auto Save Format was still editable while a plan was running.
+Fixed: averaged plan captures (dark/flat/bias masters and averaged plan images) were written as all-black files because each captured frame was never copied into the averaging buffer; calibration master saving now always writes the file and only logs a warning when the averaged frame is empty, plus per-frame min/max diagnostics.
+添加：启动时增加 Loading 窗口；ReadMode 窗口在连接期间保持显示并显示循环滚动的进度条。
+修复：拼接相机与单相机切换后进入连续模式崩溃；连续模式 Snapshot 按钮不恢复且不保存图像；Planner 计划执行期间 Auto Save Format 仍可修改。
+修复：计划拍摄的平均结果（暗场/平场/Bias 母版与平均计划图）因每帧数据未拷入平均缓冲而全部写成全黑文件；校正帧母版恢复照常写盘，整帧为空时只记录日志告警，并增加每帧最小/最大值诊断日志。
+
+Update Date （更新日期）: 2020-03-27
+V20.03.27
+Added: Added support for Pressure.
+Updated:Change the latest SDK（V20200321_0）.
+添加：增加对部分相机气压功能的支持。
+更新：更换最新SDK（版本V20200321_0）。
+
+Update Date （更新日期）: 2020-03-07
+V20.03.07
+Added: Added support for FPGAVersion for some cameras.
+Updated:The record mode of replacement version is date type.
+添加：增加对部分相机FPGAVersion功能的支持。
+更新：更换版本记录方式为日期式。
+
+Update Date （更新日期）: 2020-03-03
+V0.1.51.18
+Added: 
+Added support for the camera readmode feature.
+Updated:Change the latest SDK（V20200228_0）.
+添加：增加对相机readmode功能的支持。
+更新：更换最新SDK（版本V20200228_0）。
+
+Update Date （更新日期）: 2019-10-17
+V0.1.51.14
+Added: Humidity curve display。
+Updated:Change the latest SDK（V20191016_0）Fix bug of memory leakage in Windows version.
+添加：湿度曲线显示。
+更新：更换最新SDK（版本V20191016_0）：修复Windows系统内存泄漏问题。
+
+Update Date （更新日期）: 2017-03-07
+V0.1.51.1
+Fixed：the wrong pixel size of QHY165,QHY168,QHY247,QHY367,QHY27 and QHY28 cameras.
+Fixed: the image data of saved FIT file was incorrect for QHY16200A,QHY90A,QHY16803A,QHY695A and IC8300 cameras.
+修复：QHY165,QHY168,QHY247,QHY367,QHY27,QHY28像素尺寸信息不对问题。
+修复：QHY16200A,QHY90A,QHY16803A,QHY695A,IC8300相机保存的Fit图像不对问题。
+
+Update Date （更新日期）: 2017-02-24
+V0.1.51.0
+Added: QHY165,QHY168,QHY247,QHY367 can control to output the OB area.
+Updated: used 'cache first then read ' mode in the single frame mode for QHY178.
+Fixed: the image block issue when changed the resolution for QHY5III290 and QHY178.
+Added: hardware ROI supporting for QHY165,QHY168,QHY247 and QHY367.
+Fixed: the gain issue under long exposure mode for QHY165,QHY168,QHY247 and QHY367.
+Fixed: the upper black belt problem for QHY168.
+Updated: corrected the resolution of QHY163.
+Updated: optimized the fit header information;
+Fixed: can not control CFW issue in Planner capturing.
+添加：QHY165,QHY168,QHY247,QHY367在ASCOM中可控制输出OB区域；
+更新：QHY178单帧模式强制使用先缓存再读取方式；
+修复：QHY5III290,QHY178切换分辨率时图像分块问题；
+添加：QHY165,QHY168,QHY247,QHY367硬件roi支持； 
+修复：QHY165,QHY168,QHY247,QHY367长曝光下增益问题；
+修复：QHY168上部黑带问题；
+更新：修正163分辨率；
+更新：优化FIT文件头信息；
+修复：计划任务拍摄无法控制CFW问题；
+
+
+Update Date （更新日期）: 2017-01-21
+V0.1.50.1
+Fixed: QHY165 QHY168 QHY247 QHY367 clear RBI
+修复：QHY165 QHY168 QHY247 QHY367 RBI问题；
+
+
+Update Date （更新日期）: 2017-01-19
+V0.1.50.0
+Added: QHY165 supporting;
+Added: QHY247 supporting;
+Added: QHY168 supporting.
+Updated: Optimized QHY367.
+添加：QHY165相机支持；
+添加：QHY247相机支持；
+添加：QHY168相机支持；
+更新：QHY367相机优化。
+
+
+Update Date （更新日期）: 2017-01-13
+V0.1.49.5
+Fixed: the dark frame has strange histogram issue for QHY183.
+Fixed: the dark frame has strange histogram issue for QHY163.
+修复：QHY183拍摄的暗场直方图分成两个的问题。
+修复：QHY163拍摄的暗场直方图分成两个的问题。
+
+
+Update Date （更新日期）: 2017-01-12
+V0.1.49.3
+Updated: Optimized QHY163 camera to make it work on usb2.0 port.
+Fixed: QHY5LII and minicam5 will be stuck in long time exposure.
+Fixed: program quit problem due to exceptions for QHY163.
+更新：优化QHY163，使之能在usb2.0口下稳定工作；
+修复：QHY5LII,Minicam5相机长时间曝光卡死问题；
+修复：QHY163拍摄一帧后断开重连，继续拍摄程序异常退出的问题。
+
+
+Update Date (更新日期）：2017-01-06
+V0.1.49.0
+Fixed: The crash issue when chose Disconnect while you were taking a sequence of images using the Planner.
+Fixed: The usbtraffic setting changing has no effect.
+Updated: New ways to control the filter wheel in software. Can control filter wheel with more than 9-position. 
+Updated: Optimized QHY163 to make it work more stable in different enviroment.
+修复：正在进行计划任务拍摄时断开连接，导致软件崩溃；
+修复：usbtraffic值改变不起作用；
+更新：新CFW控制界面（用户自定义滤镜轮孔数，可支持超过9孔的滤镜轮）；
+更新：优化QHY163以使之适应更多运行环境;
+
+Update Date (更新日期）：2016-12-23
+V0.1.48.0
+Updated: Optimized QHY163 to make it work more stable.
+Updated: Optimized QHY5II series cameras to make it work more stable.
+更新：优化QHY163以提高其稳定性;
+更新：优化QHY5II系列相机以提高其稳定性。
+
+
+Update Date (更新日期）：2016-12-09
+V0.1.47.2
+Added: Supported QHY367.
+Fixed: Sometime software will crash when use it with the A series (eg.QHY16200A) cameras.
+Fixed: The Fit Window option in the Zoom menu only takes effect once.
+Fixed: The image display confusion when you captured one frame then change the bin mode and view the previous frame while the next frame is capturing.
+Fixed: The default values of stretch B & W were not correct.
+添加：支持QHY367相机；
+修复：A系列相机连接使用时，有时出现软件异常崩溃；
+修复：缩放菜单中Fit Window选项只生效一次；
+修复：拍摄一帧后切换bin模式，在下次拍摄过程中查看上一帧，图像显示错乱；
+修复：灰度拉伸条BW的初始值不对。
+
+
+Update Date (更新日期）：2016-12-02
+V0.1.47.0
+Fixed: The exposure will be reset to 1s from the second frame when capture continuous with a long exposure time.
+Fixed: The custom menu of right mouse button display in wrong position in V0.1.46.0.
+Fixed: The image display dislocation when the width can not be divisible by 4.
+修复：长曝光拍摄时，从第二帧开始曝光时间会被重置为1秒。
+修复：0.1.46.0版本中右键自定义菜单显示位置不对。
+修复：宽度不是4的倍数的图像显示错乱。
+
+
+
+Update Date  （更新日期）: 2016-11-18
+V146
+Updated : Reduced the hot noise of QHY163;
+Updated : improved transmission stability of QHY163 camera.
+Fixed: the top half black and bottom half white issue of IC8300;
+更新: 降低QHY163相机热噪声；
+更新：提高QHY163相机传输稳定性；
+修复：IC8300拍摄图像一半黑一半白；
+
+
+
+Update Date  （更新日期）: 2016-11-04
+V145
+Updated : MiniCam5 control temperature independent;
+Added : QHY16803 supporting.
+Fixed : Software will crash when trigger the Disconnect option after camera connected.
+Fixed : Capture DarkFrame can not wok when disconnected and re-connect camera again.
+Updated : Optimized the stretch algorithm.
+更新：实现MiniCam5独立温控；
+添加：支持QHY16803相机；
+修复：断开连接再重新连接后暗场拍摄控制无效；
+修复：相机连接成功后断开连接导致软件崩溃；
+更新：优化灰度拉伸算法。
+
+
+
+Update Date  （更新日期）: 2016-10-18
+V144
+Fixed : the obvious delay issue when connected or captured frame.
+修复：连接相机或者拍摄图像时存在明显延迟停顿的问题。
+
+
+
+Update Date  （更新日期）: 2016-10-14
+V143
+Fixed : occasionally camera will stop cooler and back to ambient temperature while it was cooling automatic.
+修复 : 温度自动调控过程中偶尔会出现停止制冷并回到室温的情况。
+Fixed : can not change the WB slider to view the previous image when camera was capturing.
+修复：拍摄过程中无法调节灰度拉伸条查看图像。
+Added : Japanese translations
+添加：日语翻译
+Fixed : Camera firmware version showing incorrect.
+修复 ：相机驱动版本信息显示不正确

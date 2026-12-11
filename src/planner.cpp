@@ -21,6 +21,25 @@ Planner *planner_dialog;
 extern struct IX ix;
 
 extern char camid[32];
+extern int plannerSaveFormat;
+
+/*
+ * 把计划表里的曝光秒数（文本）换算成毫秒文本，允许小数：1 µs = 0.001 ms。
+ * 例："10" -> "10000"，"2.5" -> "2500"，"0.0005" -> "0.5"
+ */
+static QString exposureMsText(const QString &secondsText)
+{
+    const double ms = secondsText.trimmed().toDouble() * 1000.0;
+
+    QString text = QString::number(ms, 'f', 6);
+    while(text.endsWith(QLatin1Char('0')))
+        text.chop(1);
+    if(text.endsWith(QLatin1Char('.')))
+        text.chop(1);
+    if(text.isEmpty())
+        text = QStringLiteral("0");
+    return text;
+}
 
 Planner::Planner(QWidget *parent) :
     QDialog(parent),
@@ -79,6 +98,14 @@ Planner::Planner(QWidget *parent) :
     ui->colorBar1_planner->setVisible(false);//默认颜色条不显示
     colorSign = 1;//记录初始颜色为yellow
     firstRowIsBais = false; //标记 是否第一行用于bias拍摄
+
+    //暗场工具用：默认不强制平均、不强制格式、目录为空
+    forceAverageForDark = false;
+    forcedSaveFormat = -1;
+    calSaveDir.clear();
+
+    //勾选 Disable Auto Save 时自动禁用保存格式选项
+    setAutoSaveOptionsEnabled(!ui->checkBox_disableAutoSave->isChecked());
 
     mainWidget->exePlanTable = NULL;
 
@@ -302,30 +329,48 @@ void Planner::loadPLN(QString name)
     QStringList rowData;
 
     QFile file(name);
-    if (file.open(QIODevice::ReadOnly)) {
-        QDataStream in(&file);
-        in.setVersion(QDataStream::Qt_4_8);
-
-        in >> magic ;
-        if (magic != 0xA0B0C0D0)
-        {
-            QMessageBox::warning(this,tr("Warning"),tr("bad file format!"),QMessageBox::Ok);
-        }
-        else
-            in >> str;
-        file.close();
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        QMessageBox::warning(this,tr("Warning"),tr("bad file format!"),QMessageBox::Ok);
+        return;
     }
+
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_4_8);
+
+    in >> magic ;
+    if (magic != 0xA0B0C0D0)
+    {
+        file.close();
+        QMessageBox::warning(this,tr("Warning"),tr("bad file format!"),QMessageBox::Ok);
+        return;
+    }
+
+    in >> str;
+    file.close();
 
     rowOfData = str.split("\n");
 
-    for (int x = 1; x < rowOfData.size(); x++)
+    //PLN 每行一条任务，第 0 行就是第 1 条任务。
+    //先去掉末尾空行（旧版本可能写出），再按任务数重建表格行数：
+    //表里残留的默认空行会被当成任务写进 Script.ini，导致一个任务都没拍。
+    while(rowOfData.size() > 0 && rowOfData.last().trimmed().isEmpty())
+        rowOfData.removeLast();
+
+    //MINICAM5 的第 0 行是固定的 bias 行，计划文件不能覆盖它
+    const int startRow = firstRowIsBais ? 1 : 0;
+
+    ui->tableWidget_planner->setRowCount(startRow + rowOfData.size());
+
+    for (int x = 0; x < rowOfData.size(); x++)
     {
+        const int row = startRow + x;
+
         //Number of collumn
         rowData = rowOfData.at(x).split(",");
 
-        //如果row count超出当前表格rowCount，新增row
-        if(x > ui->tableWidget_planner->rowCount()-1)
-            ui->tableWidget_planner->insertRow(x);
+        if(rowData.size() < 2)      //空行/坏行直接跳过
+            continue;
 
         QTableWidgetItem *checkColumn = new QTableWidgetItem();
         checkColumn->setFlags(Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsDragEnabled);
@@ -334,16 +379,27 @@ void Planner::loadPLN(QString name)
             checkColumn->setCheckState(Qt::Checked);//设置复选框默认为未选状态，Checked为选中状态
         else
             checkColumn->setCheckState(Qt::Unchecked);
-        ui->tableWidget_planner->setItem(x, 0, checkColumn);
+        ui->tableWidget_planner->setItem(row, 0, checkColumn);
 
-        for(int y = 1; y < rowData.size(); y++)
+        for(int y = 1; y < rowData.size() && y < ui->tableWidget_planner->columnCount(); y++)
         {
             if(rowData[y] != " ")
             {
                 QTableWidgetItem *item1 = new QTableWidgetItem();
                 item1->setData(Qt::DisplayRole,rowData[y].toDouble());
-                ui->tableWidget_planner->setItem(x, y, item1);
+                ui->tableWidget_planner->setItem(row, y, item1);
             }
+        }
+    }
+
+    //旧版 PLN 的列数可能少于当前表格（例如没有 Offset 列），补齐空单元格，
+    //否则后续按列取文本（计划开始写 ini、setRowColor）会碰到 NULL 指针。
+    for(int r = 0; r < ui->tableWidget_planner->rowCount(); r++)
+    {
+        for(int c = 0; c < ui->tableWidget_planner->columnCount(); c++)
+        {
+            if(ui->tableWidget_planner->item(r, c) == NULL)
+                ui->tableWidget_planner->setItem(r, c, new QTableWidgetItem(""));
         }
     }
 }
@@ -429,6 +485,9 @@ void Planner::on_pBtn_addRow_clicked()
     QTableWidgetItem *item9 = new QTableWidgetItem();   //subbias
     item9->setData(Qt::DisplayRole,0);
     ui->tableWidget_planner->setItem(rowCount,9,item9);
+    QTableWidgetItem *item10 = new QTableWidgetItem();  //Offset
+    item10->setData(Qt::DisplayRole,0);
+    ui->tableWidget_planner->setItem(rowCount,10,item10);
 
 }
 
@@ -442,6 +501,8 @@ void Planner::setRowColor(int row, QColor color)
     for (int col = 0; col < ui->tableWidget_planner->columnCount(); col++)
     {
         QTableWidgetItem *item = ui->tableWidget_planner->item(row, col);
+        if(item == NULL)
+            continue;
         item->setBackground(QBrush(color));
     }
 }
@@ -492,6 +553,8 @@ void Planner::on_pBtn_folder_planner_clicked()
     else
     {
         ui->pBtn_folder_planner->setText(fileDir);
+        //用 property 记住真实路径，按钮文字只作为显示（可翻译）
+        ui->pBtn_folder_planner->setProperty("folderPath", fileDir);
     }
 }
 
@@ -698,6 +761,23 @@ void Planner::on_cBox_darkFrame_planner_clicked()
 }
 
 
+/*
+ * 勾选 Disable Auto Save 时禁用自动保存格式组，取消勾选时恢复
+ */
+void Planner::on_checkBox_disableAutoSave_toggled(bool checked)
+{
+    setAutoSaveOptionsEnabled(!checked);
+}
+
+/*
+ * 同时禁用/启用自动保存格式组及其中的格式下拉框
+ */
+void Planner::setAutoSaveOptionsEnabled(bool enabled)
+{
+    ui->groupBox_AutoSaveFormat->setEnabled(enabled);
+    ui->comboBox_PlannerFormat->setEnabled(enabled);
+}
+
 /**
  * @brief Planner::on_colorBar1_planner_clicked    颜色条被点击
  */
@@ -888,18 +968,38 @@ void Planner::errorInfo_showed(QString title, QString errorInfo)
  */
 void Planner::on_pBtn_start_planner_clicked()
 {
+    //表里一条任务都没有时，下面按列取文本会解引用 NULL item，先挡住
+    if(ui->tableWidget_planner->rowCount() <= 0 ||
+       ui->tableWidget_planner->item(0,0) == NULL)
+    {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("There is no task in the plan table."), QMessageBox::Ok);
+        return;
+    }
+
     QString path = "";
 
-    if(ui->pBtn_folder_planner->text() == "Folder")
+    if(ui->pBtn_folder_planner->property("folderPath").toString().isEmpty())
     {
         //path = QApplication::applicationDirPath() + "/" + ui->textEdit_fileName->document()->toPlainText();
         path = ui->textEdit_fileName->document()->toPlainText();
     }
     else
     {
-        path = ui->pBtn_folder_planner->text() + "/" + ui->textEdit_fileName->document()->toPlainText();
+        path = ui->pBtn_folder_planner->property("folderPath").toString() + "/" + ui->textEdit_fileName->document()->toPlainText();
     }
     path = QDir::toNativeSeparators(path);  //On Windows "/" return "\"  Linux or Mac is "\"
+
+    //保存格式：暗场工具可强制指定，否则由 Auto Save Format 下拉框决定
+    //0 FIT / 1 TIF / 2 PNG / 3 RAW，与 ezCap.cpp 中 plannerSaveFormat 的取值一致
+    if(forcedSaveFormat >= 0)
+    {
+        plannerSaveFormat = qBound(0, forcedSaveFormat, 3);
+    }
+    else
+    {
+        plannerSaveFormat = qBound(0, ui->comboBox_PlannerFormat->currentIndex(), 3);
+    }
 
     if(CheckFilePath(path))
     {
@@ -938,7 +1038,7 @@ void Planner::on_pBtn_start_planner_clicked()
                 configIniWrite->beginGroup("CAP" + QString::number(1));
                 configIniWrite->setValue("Enabled", ui->tableWidget_planner->item(0,0)->checkState());
                 configIniWrite->setValue("BIN", ui->tableWidget_planner->item(0,1)->text());
-                configIniWrite->setValue("EXP", QString::number((int)(ui->tableWidget_planner->item(0,2)->text().toFloat()*1000)));
+                configIniWrite->setValue("EXP", exposureMsText(ui->tableWidget_planner->item(0,2)->text()));
                 configIniWrite->setValue("Repeat", ui->tableWidget_planner->item(0,3)->text());
                 configIniWrite->setValue("CFW", ui->tableWidget_planner->item(0,4)->text());
                 configIniWrite->setValue("Delay", ui->tableWidget_planner->item(0,5)->text());
@@ -946,6 +1046,7 @@ void Planner::on_pBtn_start_planner_clicked()
                 configIniWrite->setValue("AVGEnabled", ui->tableWidget_planner->item(0,7)->text());
                 configIniWrite->setValue("SubBlackEnabled", ui->tableWidget_planner->item(0,8)->text());
                 configIniWrite->setValue("SubBiasEnabled", ui->tableWidget_planner->item(0,9)->text());
+                configIniWrite->setValue("Offset", ui->tableWidget_planner->item(0,10)->text());
                 configIniWrite->endGroup();
             }
         }
@@ -957,7 +1058,7 @@ void Planner::on_pBtn_start_planner_clicked()
             else
                 configIniWrite->setValue("Enabled", false);
             configIniWrite->setValue("BIN", ui->tableWidget_planner->item(0,1)->text());
-            configIniWrite->setValue("EXP", QString::number((int)(ui->tableWidget_planner->item(0,2)->text().toFloat()*1000)));
+            configIniWrite->setValue("EXP", exposureMsText(ui->tableWidget_planner->item(0,2)->text()));
             configIniWrite->setValue("Repeat", ui->tableWidget_planner->item(0,3)->text());
             configIniWrite->setValue("CFW", ui->tableWidget_planner->item(0,4)->text());
             configIniWrite->setValue("Delay", ui->tableWidget_planner->item(0,5)->text());
@@ -965,15 +1066,16 @@ void Planner::on_pBtn_start_planner_clicked()
             configIniWrite->setValue("AVGEnabled", ui->tableWidget_planner->item(0,7)->text());
             configIniWrite->setValue("SubBlackEnabled", ui->tableWidget_planner->item(0,8)->text());
             configIniWrite->setValue("SubBiasEnabled", ui->tableWidget_planner->item(0,9)->text());
+            configIniWrite->setValue("Offset", ui->tableWidget_planner->item(0,10)->text());
             configIniWrite->endGroup();
         }
 
         for(int i = 2; i <= ui->tableWidget_planner->rowCount(); i++)
         {
             configIniWrite->beginGroup("CAP"+QString::number(i));
-            configIniWrite->setValue("Enabled", ui->tableWidget_planner->item(i-1,0)->checkState());
+            configIniWrite->setValue("Enabled", ui->tableWidget_planner->item(i-1,0)->checkState() == Qt::Checked);
             configIniWrite->setValue("BIN", ui->tableWidget_planner->item(i-1,1)->text());
-            configIniWrite->setValue("EXP", QString::number((int)(ui->tableWidget_planner->item(i-1,2)->text().toFloat()*1000)));
+            configIniWrite->setValue("EXP", exposureMsText(ui->tableWidget_planner->item(i-1,2)->text()));
             configIniWrite->setValue("Repeat", ui->tableWidget_planner->item(i-1,3)->text());
             configIniWrite->setValue("CFW", ui->tableWidget_planner->item(i-1,4)->text());
             configIniWrite->setValue("Delay", ui->tableWidget_planner->item(i-1,5)->text());
@@ -981,6 +1083,7 @@ void Planner::on_pBtn_start_planner_clicked()
             configIniWrite->setValue("AVGEnabled", ui->tableWidget_planner->item(i-1,7)->text());
             configIniWrite->setValue("SubBlackEnabled", ui->tableWidget_planner->item(i-1,8)->text());
             configIniWrite->setValue("SubBiasEnabled", ui->tableWidget_planner->item(i-1,9)->text());
+            configIniWrite->setValue("Offset", ui->tableWidget_planner->item(i-1,10)->text());
             configIniWrite->endGroup();
         }
         //写入完成后删除指针
@@ -993,6 +1096,13 @@ void Planner::on_pBtn_start_planner_clicked()
 
         ui->status1_planner->setText(tr("Begin"));
         ui->pBtn_start_planner->setEnabled(false);
+
+        //计划执行期间不允许修改保存目录与文件名
+        ui->pBtn_folder_planner->setEnabled(false);
+        ui->textEdit_fileName->setEnabled(false);
+        ui->checkBox_disableAutoSave->setEnabled(false);//拍摄期间不允许修改
+        //Auto Save Format（格式下拉框）与上面的勾选框一起禁用，避免拍摄中改格式
+        setAutoSaveOptionsEnabled(false);
 
         if(ix.workMode != WorkMode_Capture)
         {
@@ -1025,6 +1135,11 @@ void Planner::on_pBtn_start_planner_clicked()
             QApplication::processEvents();//等待界面事件响应完成
         }
         ui->pBtn_start_planner->setEnabled(true);//拍摄计划完成，设置Start按钮使能
+        ui->pBtn_folder_planner->setEnabled(true);//恢复保存目录与文件名的编辑
+        ui->textEdit_fileName->setEnabled(true);
+        ui->checkBox_disableAutoSave->setEnabled(true);//拍摄结束，恢复可用
+        //恢复成"勾选了 Disable Auto Save 就禁用格式选项"的状态
+        setAutoSaveOptionsEnabled(!ui->checkBox_disableAutoSave->isChecked());
 
         mainWidget->exePlanTable->exit();
 

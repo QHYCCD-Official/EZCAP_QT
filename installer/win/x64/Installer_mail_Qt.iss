@@ -1,7 +1,7 @@
 
 #define MyAppName "QHYCCD EZCAP_QT(64 bits)"
 #define MyAppVersion GetDateTimeString('yy.mm.dd.hh', '', '')
-;0.1.51.19
+;0.1.51.20
 
 [Files]
 Source: {source}\*.*; DestDir: {app}; Flags: recursesubdirs;

@@ -132,7 +132,7 @@ void gpsTool::on_comBox_GPSOnOff_currentTextChanged(const QString &arg1)
 
     uint32_t ret = QHYCCD_ERROR;
 
-    if(arg1 == "ON")
+    if(ui->comBox_GPSOnOff->currentIndex() == 0)
     {
         ret = libqhyccd->SetQHYCCDParam(camhandle, CAM_GPS, 1.0);
         ix.GPS = true;
@@ -292,7 +292,7 @@ void gpsTool::on_comBox_GPSOnOff_currentTextChanged(const QString &arg1)
                 static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
     }
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
     {
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, vPosB, 40);
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, vPosA, 40);
@@ -310,7 +310,7 @@ void gpsTool::on_comBox_GPSFreq_currentTextChanged(const QString &arg1)
 {
     if(arg1 == "") return;
 
-    if(arg1 == "ON")
+    if(ui->comBox_GPSFreq->currentIndex() == 0)
     {
         libqhyccd->SetQHYCCDGPSVCOXFreq(camhandle, 2000);
     }
@@ -320,7 +320,7 @@ void gpsTool::on_comBox_LEDCalMode_currentTextChanged(const QString &arg1)
 {
     if(arg1 == "") return;
 
-    if(arg1 == "ON")
+    if(ui->comBox_LEDCalMode->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSLedCalMode(camhandle, 1);
     else
         libqhyccd->SetQHYCCDGPSLedCalMode(camhandle, 0);
@@ -330,7 +330,7 @@ void gpsTool::on_comBox_GPSSlaveOnOff_currentTextChanged(const QString &arg1)
 {
     if(arg1 == "") return;
 
-    if(arg1 == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
     {
         if(!ix.CamID.contains("QHY992_2") && !ix.CamID.contains("QHY992_3") && !ix.CamID.contains("QHY992_4") &&
            !ix.CamID.contains("QHY992_5") && !ix.CamID.contains("QHY992_6") && !ix.CamID.contains("QHY992_7") &&
@@ -395,7 +395,7 @@ void gpsTool::on_spBox_GPSStart1_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -414,7 +414,7 @@ void gpsTool::on_spBox_GPSStart2_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -433,7 +433,7 @@ void gpsTool::on_spBox_GPSStart3_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -452,7 +452,7 @@ void gpsTool::on_spBox_GPSStart4_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -471,7 +471,7 @@ void gpsTool::on_spBox_GPSStart5_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -490,7 +490,7 @@ void gpsTool::on_spBox_GPSStart6_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -509,7 +509,7 @@ void gpsTool::on_spBox_GPSStart7_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -528,7 +528,7 @@ void gpsTool::on_spBox_GPSStart8_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -547,7 +547,7 @@ void gpsTool::on_spBox_GPSStart9_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSStart2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSStart1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSB(camhandle, 0, value, 40);
@@ -566,7 +566,7 @@ void gpsTool::on_spBox_GPSEnd1_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -585,7 +585,7 @@ void gpsTool::on_spBox_GPSEnd2_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -604,7 +604,7 @@ void gpsTool::on_spBox_GPSEnd3_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -623,7 +623,7 @@ void gpsTool::on_spBox_GPSEnd4_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -642,7 +642,7 @@ void gpsTool::on_spBox_GPSEnd5_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -661,7 +661,7 @@ void gpsTool::on_spBox_GPSEnd6_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -680,7 +680,7 @@ void gpsTool::on_spBox_GPSEnd7_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -699,7 +699,7 @@ void gpsTool::on_spBox_GPSEnd8_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -718,7 +718,7 @@ void gpsTool::on_spBox_GPSEnd9_valueChanged(int arg1)
             static_cast<uint32_t>(ui->spBox_GPSEnd2->value()) * 10 +
             static_cast<uint32_t>(ui->spBox_GPSEnd1->value());
 
-    if(ui->comBox_GPSSlaveOnOff->currentText() == "ON")
+    if(ui->comBox_GPSSlaveOnOff->currentIndex() == 0)
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 1, value, 40);
     else
         libqhyccd->SetQHYCCDGPSPOSA(camhandle, 0, value, 40);
@@ -766,9 +766,9 @@ void gpsTool::on_pBtn_GPSSetUTC_clicked()
                                ui->spinBox_GPSMinute->value(),
                                ui->spinBox_GPSSecond->value());
     uint32_t expunit = 1000;
-    if(ui->comBox_GPSExpUnit->currentText() == "us")      expunit = 1;
-    else if(ui->comBox_GPSExpUnit->currentText() == "ms") expunit = 1000;
-    else if(ui->comBox_GPSExpUnit->currentText() == "s")  expunit = 1000000;
+    if(ui->comBox_GPSExpUnit->currentIndex() == 0)      expunit = 1;
+    else if(ui->comBox_GPSExpUnit->currentIndex() == 1) expunit = 1000;
+    else if(ui->comBox_GPSExpUnit->currentIndex() == 2)  expunit = 1000000;
     uint32_t ExpTime = static_cast<uint32_t>(ui->spBox_GPSExpTime->value()) * expunit;
 
     libqhyccd->SetQHYCCDGPSSlaveModeParameter(camhandle, target, 0, 0, 0, ExpTime);
@@ -812,7 +812,7 @@ void gpsTool::updateGPSInfo()
         if(!ix.ImgData_GPS)
         {
             gpsTimeValid = false;
-            ui->label_GPSSyncStatus->setText("sync_status: no GPS data");
+            ui->label_GPSSyncStatus->setText(tr("sync_status: no GPS data"));
             return;
         }
         memcpy(gpsData, ix.ImgData_GPS, sizeof(gpsData));
@@ -857,39 +857,39 @@ void gpsTool::updateGPSInfo()
     get_UTC(end_sec,   &UTC_end_sec);
     get_UTC(now_sec,   &UTC_now_sec);
 
-    ui->label_GPSInfoFlag->setText(     "now_flag   : " + QString::number(now_flag));
-    ui->label_GPSInfoPPS->setText(      "pps        : " + QString::number(pps));
-    ui->label_GPSInfoSeq->setText(      "seqNumber  : " + QString::number(seqNumber));
-    ui->label_GPSInfoWidth->setText(    "width      : " + QString::number(width));
-    ui->label_GPSInfoHeight->setText(   "height     : " + QString::number(height));
-    ui->label_GPSInfoLatitude->setText( "latitude   : " + QString::number(latitude, 'f', 6));
-    ui->label_GPSInfoLongitude->setText("longitude  : " + QString::number(longitude, 'f', 6));
-    ui->label_GPSInfoElevation->setText("elevation  : " + QString::number(elevation));
-    ui->label_GPSInfoAntenna->setText(  "antenna    : " + QString::number(antenna));
-    ui->label_GPSInfoGnss->setText(     "gnss       : " + QString::number(gnss));
-    ui->label_GPSInfoExposure->setText( "exposure   : " + QString::number(exposure, 'f', 1));
-    ui->label_GPSInfoStartsec->setText( "start_sec  : " + QString::number(UTC_start_sec.year) + "-" +
+    ui->label_GPSInfoFlag->setText(     tr("now_flag   : ") + QString::number(now_flag));
+    ui->label_GPSInfoPPS->setText(      tr("pps        : ") + QString::number(pps));
+    ui->label_GPSInfoSeq->setText(      tr("seqNumber  : ") + QString::number(seqNumber));
+    ui->label_GPSInfoWidth->setText(    tr("width      : ") + QString::number(width));
+    ui->label_GPSInfoHeight->setText(   tr("height     : ") + QString::number(height));
+    ui->label_GPSInfoLatitude->setText( tr("latitude   : ") + QString::number(latitude, 'f', 6));
+    ui->label_GPSInfoLongitude->setText(tr("longitude  : ") + QString::number(longitude, 'f', 6));
+    ui->label_GPSInfoElevation->setText(tr("elevation  : ") + QString::number(elevation));
+    ui->label_GPSInfoAntenna->setText(  tr("antenna    : ") + QString::number(antenna));
+    ui->label_GPSInfoGnss->setText(     tr("gnss       : ") + QString::number(gnss));
+    ui->label_GPSInfoExposure->setText( tr("exposure   : ") + QString::number(exposure, 'f', 1));
+    ui->label_GPSInfoStartsec->setText( tr("start_sec  : ") + QString::number(UTC_start_sec.year) + "-" +
                                                           QString::number(UTC_start_sec.month) + "-" +
                                                           QString::number(UTC_start_sec.day) + "_" +
                                                           QString::number(UTC_start_sec.hour) + "-" +
                                                           QString::number(UTC_start_sec.min) + "-" +
                                                           QString::number(UTC_start_sec.sec));
-    ui->label_GPSInfoStartus->setText(  "start_us   : " + QString::number(start_us, 'f', 1));
-    ui->label_GPSInfoEndsec->setText(   "end_sec    : " + QString::number(UTC_end_sec.year) + "-" +
+    ui->label_GPSInfoStartus->setText(  tr("start_us   : ") + QString::number(start_us, 'f', 1));
+    ui->label_GPSInfoEndsec->setText(   tr("end_sec    : ") + QString::number(UTC_end_sec.year) + "-" +
                                                           QString::number(UTC_end_sec.month) + "-" +
                                                           QString::number(UTC_end_sec.day) + "_" +
                                                           QString::number(UTC_end_sec.hour) + "-" +
                                                           QString::number(UTC_end_sec.min) + "-" +
                                                           QString::number(UTC_end_sec.sec));
-    ui->label_GPSInfoEndus->setText(    "end_us     : " + QString::number(end_us, 'f', 1));
-    ui->label_GPSInfoNowsec->setText(   "now_sec    : " + QString::number(UTC_now_sec.year) + "-" +
+    ui->label_GPSInfoEndus->setText(    tr("end_us     : ") + QString::number(end_us, 'f', 1));
+    ui->label_GPSInfoNowsec->setText(   tr("now_sec    : ") + QString::number(UTC_now_sec.year) + "-" +
                                                           QString::number(UTC_now_sec.month) + "-" +
                                                           QString::number(UTC_now_sec.day) + "_" +
                                                           QString::number(UTC_now_sec.hour) + "-" +
                                                           QString::number(UTC_now_sec.min) + "-" +
                                                           QString::number(UTC_now_sec.sec));
-    ui->label_GPSInfoNowus->setText(    "now_us     : " + QString::number(now_us, 'f', 1));
-    ui->label_GPSInfoLocalTime->setText("local_time : " + ix.GPS_LocalTime);
+    ui->label_GPSInfoNowus->setText(    tr("now_us     : ") + QString::number(now_us, 'f', 1));
+    ui->label_GPSInfoLocalTime->setText(tr("local_time : ") + ix.GPS_LocalTime);
 
     gpsUtcTime = QDateTime(QDate(1995, 10, 10), QTime(0, 0), Qt::UTC)
                      .addSecs(now_sec)
@@ -898,11 +898,11 @@ void gpsTool::updateGPSInfo()
                    pps > 0 && pps <= 10000500 && gpsUtcTime.isValid() &&
                    gpsUtcTime.date().year() >= 2020 && gpsUtcTime.date().year() <= 2100;
     gpsFrameAge.restart();
-    ui->label_GPSUtcTime->setText("gps_utc    : " + gpsUtcTime.toString("yyyy-MM-dd HH:mm:ss.zzz"));
+    ui->label_GPSUtcTime->setText(tr("gps_utc    : ") + gpsUtcTime.toString("yyyy-MM-dd HH:mm:ss.zzz"));
     if(!gpsTimeValid)
-        ui->label_GPSSyncStatus->setText("sync_status: GPS invalid");
+        ui->label_GPSSyncStatus->setText(tr("sync_status: GPS invalid"));
     else if(!gpsSyncEnabled)
-        ui->label_GPSSyncStatus->setText("sync_status: ready");
+        ui->label_GPSSyncStatus->setText(tr("sync_status: ready"));
 
     if(gpsSyncEnabled && ix.fps >= 1.0)
         syncSystemTimeToGPS();
@@ -962,7 +962,7 @@ void gpsTool::updateGPSInfo()
     }
     QString gpsRawData(rawstr);
     QString show = removeInvalidCharacters(gpsRawData);
-    ui->label_GPSRawData->setText("Raw Data  : \n" + show);
+    ui->label_GPSRawData->setText(tr("Raw Data  : \n") + show);
 }
 
 void gpsTool::on_pBtn_GPSSyncSystemTime_clicked()
@@ -970,21 +970,21 @@ void gpsTool::on_pBtn_GPSSyncSystemTime_clicked()
     if(gpsSyncEnabled)
     {
         gpsSyncEnabled = false;
-        ui->pBtn_GPSSyncSystemTime->setText("Start system time sync");
-        ui->label_GPSSyncStatus->setText("sync_status: stopped");
+        ui->pBtn_GPSSyncSystemTime->setText(tr("Start system time sync"));
+        ui->label_GPSSyncStatus->setText(tr("sync_status: stopped"));
         DBGOPT_INFO("GPS system time synchronization stopped");
         return;
     }
 
     if(!gpsTimeValid || !gpsFrameAge.isValid() || gpsFrameAge.elapsed() > 5000)
     {
-        ui->label_GPSSyncStatus->setText("sync_status: no valid GPS time");
+        ui->label_GPSSyncStatus->setText(tr("sync_status: no valid GPS time"));
         DBGOPT_WARNING("GPS system time synchronization rejected: invalid or stale GPS time");
         return;
     }
 
     gpsSyncEnabled = true;
-    ui->pBtn_GPSSyncSystemTime->setText("Stop system time sync");
+    ui->pBtn_GPSSyncSystemTime->setText(tr("Stop system time sync"));
     DBGOPT_INFO("GPS system time synchronization started");
     syncSystemTimeToGPS();
 }
@@ -996,7 +996,7 @@ void gpsTool::syncSystemTimeToGPS()
 
     if(!gpsTimeValid || !gpsFrameAge.isValid() || gpsFrameAge.elapsed() > 5000)
     {
-        ui->label_GPSSyncStatus->setText("sync_status: waiting for valid GPS");
+        ui->label_GPSSyncStatus->setText(tr("sync_status: waiting for valid GPS"));
         return;
     }
 
@@ -1006,7 +1006,7 @@ void gpsTool::syncSystemTimeToGPS()
 
     if(qAbs(differenceMs) <= 20)
     {
-        ui->label_GPSSyncStatus->setText("sync_status: synchronized");
+        ui->label_GPSSyncStatus->setText(tr("sync_status: synchronized"));
         return;
     }
 
@@ -1025,21 +1025,21 @@ void gpsTool::syncSystemTimeToGPS()
 
     if(SetSystemTime(&systemTime))
     {
-        ui->label_GPSSyncStatus->setText("sync_status: synchronized");
+        ui->label_GPSSyncStatus->setText(tr("sync_status: synchronized"));
         DBGOPT_INFO("System UTC synchronized to GPS, previous difference = %lld ms", differenceMs);
     }
     else
     {
         const DWORD errorCode = GetLastError();
         gpsSyncEnabled = false;
-        ui->pBtn_GPSSyncSystemTime->setText("Start system time sync");
-        ui->label_GPSSyncStatus->setText("sync_status: failed, error " + QString::number(errorCode));
+        ui->pBtn_GPSSyncSystemTime->setText(tr("Start system time sync"));
+        ui->label_GPSSyncStatus->setText(tr("sync_status: failed, error ") + QString::number(errorCode));
         DBGOPT_ERROR("SetSystemTime failed, Windows error = %lu", errorCode);
     }
 #else
     gpsSyncEnabled = false;
-    ui->pBtn_GPSSyncSystemTime->setText("Start system time sync");
-    ui->label_GPSSyncStatus->setText("sync_status: Windows only");
+    ui->pBtn_GPSSyncSystemTime->setText(tr("Start system time sync"));
+    ui->label_GPSSyncStatus->setText(tr("sync_status: Windows only"));
 #endif
 }
 

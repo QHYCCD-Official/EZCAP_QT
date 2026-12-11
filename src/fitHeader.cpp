@@ -999,6 +999,134 @@ bool FitHeader::FITwrite_Common(QString filename, int ImageWidth, int ImageHeigh
     return QFile::exists(filename);
 }
 
+/* 一条 80 列 FITS 卡片：关键字 8 列 + "= " + 20 列值 + " / 注释" */
+static QByteArray fitsCardText(const QString &key, const QString &value20, const QString &comment)
+{
+    QString card = key.leftJustified(8, QLatin1Char(' '), true) + QLatin1String("= ") + value20;
+
+    if(!comment.isEmpty())
+        card += QLatin1String(" / ") + comment;
+
+    if(card.length() < 80)
+        card = card.leftJustified(80, QLatin1Char(' '), true);
+    else
+        card = card.left(80);
+
+    return card.toLatin1();
+}
+
+static QString fitsIntText(qint64 v)
+{
+    return QString::number(v).rightJustified(20, QLatin1Char(' '));
+}
+
+static QString fitsStringText(const QString &s)
+{
+    QString v = s;
+    v.replace(QLatin1Char('\''), QLatin1Char(' '));    //FITS 字符串里的单引号用空格代替
+    return QStringLiteral("'%1'").arg(v).leftJustified(20, QLatin1Char(' '), true);
+}
+
+static QString fitsDoubleText(double v)
+{
+    //FITS 的浮点指数用 D 表示（如 2.0D-01），cfitsio 写 TDOUBLE 也是这个格式
+    return QString::number(v, 'E', 10).replace(QLatin1Char('E'), QLatin1Char('D'))
+            .rightJustified(20, QLatin1Char(' '));
+}
+
+static QString fitsLogicalText(bool v)
+{
+    return QString(v ? QLatin1String("T") : QLatin1String("F")).rightJustified(20, QLatin1Char(' '));
+}
+
+/*
+ * 生成 2880 字节对齐的 FITS 头，供高速存盘线程直接写文件头（线程里不碰 Qt 控件）。
+ * 结构关键字与 FITwrite_Live() 用 cfitsio 写出来的一致：16 位加 BZERO=32768 / BSCALE=1，
+ * 之后再追加表格里用户配置的关键字（跳过重复的结构关键字）。
+ */
+QByteArray FitHeader::buildLiveHeaderBlock(int ImageWidth, int ImageHeight, int ImageBpp, int ImageChannel)
+{
+    const bool color = (ImageChannel == 3);
+
+    QByteArray block;
+    block += fitsCardText(QStringLiteral("SIMPLE"), fitsLogicalText(true), QString());
+    block += fitsCardText(QStringLiteral("BITPIX"), fitsIntText(ImageBpp == 8 ? 8 : 16), QString());
+    block += fitsCardText(QStringLiteral("NAXIS"),  fitsIntText(color ? 3 : 2), QString());
+    block += fitsCardText(QStringLiteral("NAXIS1"), fitsIntText(ImageWidth), QString());
+    block += fitsCardText(QStringLiteral("NAXIS2"), fitsIntText(ImageHeight), QString());
+
+    if(color)
+        block += fitsCardText(QStringLiteral("NAXIS3"), fitsIntText(3), QString());
+
+    if(ImageBpp != 8)
+    {
+        block += fitsCardText(QStringLiteral("BZERO"),  fitsIntText(32768), QString());
+        block += fitsCardText(QStringLiteral("BSCALE"), fitsIntText(1), QString());
+    }
+
+    block += fitsCardText(QStringLiteral("EXTEND"), fitsLogicalText(true), QString());
+
+    const QStringList reserved = QStringList() << "SIMPLE" << "BITPIX" << "NAXIS" << "NAXIS1"
+                                               << "NAXIS2" << "NAXIS3" << "BZERO" << "BSCALE"
+                                               << "EXTEND" << "END";
+
+    const int keyCount = ui->tableWidget_fitHeader->verticalHeader()->count();
+    for(int row = 0; row < keyCount; row++)
+    {
+        if(ui->tableWidget_fitHeader->verticalHeaderItem(row) == NULL)
+            continue;
+
+        const QString key = ui->tableWidget_fitHeader->verticalHeaderItem(row)->text().trimmed();
+        if(key.isEmpty() || reserved.contains(key, Qt::CaseInsensitive))
+            continue;
+
+        QTableWidgetItem *valueItem = ui->tableWidget_fitHeader->item(row, 0);
+        const QString value = (valueItem == NULL) ? QString() : valueItem->text().trimmed();
+        if(value.isEmpty())
+            continue;
+
+        QTableWidgetItem *typeItem = ui->tableWidget_fitHeader->item(row, 1);
+        const QString type = (typeItem == NULL) ? QStringLiteral("TSTRING") : typeItem->text();
+
+        QTableWidgetItem *descItem = ui->tableWidget_fitHeader->item(row, 2);
+        const QString desc = (descItem == NULL) ? QString() : descItem->text();
+
+        if(type.compare("TINT") == 0)
+        {
+            bool ok = false;
+            const qint64 v = value.toLongLong(&ok);
+            if(ok)
+                block += fitsCardText(key, fitsIntText(v), desc);
+        }
+        else if(type.compare("TDOUBLE") == 0)
+        {
+            bool ok = false;
+            const double v = value.toDouble(&ok);
+            if(ok)
+                block += fitsCardText(key, fitsDoubleText(v), desc);
+        }
+        else if(type.compare("TLOGICAL") == 0)
+        {
+            const bool v = (value.compare("T", Qt::CaseInsensitive) == 0) ||
+                           (value.compare("true", Qt::CaseInsensitive) == 0) ||
+                           (value.compare("1") == 0);
+            block += fitsCardText(key, fitsLogicalText(v), desc);
+        }
+        else
+        {
+            block += fitsCardText(key, fitsStringText(value), desc);
+        }
+    }
+
+    block += QStringLiteral("END").leftJustified(80, QLatin1Char(' '), true).toLatin1();
+
+    const int remain = block.size() % 2880;
+    if(remain != 0)
+        block.append(QByteArray(2880 - remain, ' '));
+
+    return block;
+}
+
 void FitHeader::FITwrite_Live(QString filename, int ImageWidth, int ImageHeight, int ImageBpp, int ImageChannel, unsigned char *Buf)
 {
     fitsfile *fptr;

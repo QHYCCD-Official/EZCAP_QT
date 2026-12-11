@@ -12,6 +12,9 @@ uint32_t qhyWriteFPGAExtend(qhyccd_handle *handle, uint16_t index, uint32_t valu
 uint32_t qhyReadFPGAExtend(qhyccd_handle *handle, uint16_t index, uint32_t *result = nullptr);
 
 // Unsupported models return without accessing FPGA registers.
-bool qhyReadEmmcState(qhyccd_handle *handle, const QString &cameraId, bool &supported, bool &enabled);
+bool qhyReadEmmcState(qhyccd_handle *handle, const QString &cameraId, bool &supported, bool &enabled, uint32_t *frameStatus = nullptr);
+
+// Defer hardware initialization while the standalone frame is being recorded.
+bool qhyCanInitializeCamera(qhyccd_handle *handle, const QString &cameraId);
 
 #endif // FPGAACCESS_H

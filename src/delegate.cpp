@@ -162,13 +162,9 @@ QWidget *ExpTimeDelegate::createEditor(QWidget *parent, const QStyleOptionViewIt
 
 void ExpTimeDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const
 {
+    //保留小数：不再把大于 1 的值截断成整数
     QString text = index.model()->data(index, Qt::EditRole).toString();
-    double i = text.toDouble();
-    if(i > 1)
-    {
-        int j = (int)i;
-        text = QString::number(j);
-    }
+
     QLineEdit *lineEdit = static_cast<QLineEdit*>(editor);
     lineEdit->setText(text);
 }
@@ -177,13 +173,14 @@ void ExpTimeDelegate::setModelData(QWidget *editor, QAbstractItemModel *model,
                                  const QModelIndex &index) const
 {
     QLineEdit *lineEdit = static_cast<QLineEdit*>(editor);
-    QString text = lineEdit->text();
-    double i = text.toDouble();
-    if(i > 1)
-    {
-        int j = (int)i;
-        text = QString::number(j);
-    }
+    QString text = lineEdit->text().trimmed();
+
+    //去掉末尾多余的小数点（例如 "12."），空内容按 0 处理
+    while(text.endsWith(QLatin1Char('.')))
+        text.chop(1);
+    if(text.isEmpty())
+        text = QStringLiteral("0");
+
     model->setData(index, text, Qt::EditRole);
 }
 

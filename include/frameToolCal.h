@@ -2,6 +2,7 @@
 #define FRAMETOOLCAL_H
 
 #include <QDialog>
+#include <QEvent>
 
 namespace Ui {
 class FrameToolCal;
@@ -12,8 +13,13 @@ class FrameToolCal : public QDialog
     Q_OBJECT
 
 public:
+    /* 把图像校正的启用状态同步到 Tools -> FrameCalibration 的勾选状态 */
+    void updateMenuState();
     explicit FrameToolCal(QWidget *parent = nullptr);
     ~FrameToolCal();
+
+protected:
+    void changeEvent(QEvent *event) override;
 
 private slots:
 

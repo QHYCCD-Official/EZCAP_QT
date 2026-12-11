@@ -417,6 +417,13 @@ void Favorite::syncEmmcState()
 void Favorite::resetUI()
 {
     ui->retranslateUi(this);
+
+    // 按钮文字不再充当状态，语言切换后按实际状态恢复文字
+    ui->pushButton_ArrayCamSync->setText(ui->pushButton_ArrayCamSync->property("syncOn").toBool()
+                                         ? tr("Exit Synchronize") : tr("ArrayCam Synchronize"));
+    ui->pBtn_controlSensorChamberCyclePUMP->setText(
+        ui->pBtn_controlSensorChamberCyclePUMP->property("pumpOn").toBool()
+            ? tr("SensorChamberCyclePUMP OFF") : tr("SensorChamberCyclePUMP ON"));
 }
 
 void Favorite::on_spinBox_calConstant_valueChanged(int arg1)
@@ -730,7 +737,7 @@ void Favorite::on_pushButton_uart_cmd_cfw600_clicked()
 
 void Favorite::on_pushButton_ArrayCamSync_clicked()
 {
-    if(ui->pushButton_ArrayCamSync->text() == "ArrayCam Synchronize")
+    if(!ui->pushButton_ArrayCamSync->property("syncOn").toBool())
     {
 //        if(ix.CamID.contains("QHY992_1"))
 //        {
@@ -768,11 +775,13 @@ void Favorite::on_pushButton_ArrayCamSync_clicked()
 //        }
         libqhyccd->SetQHYCCDArrayCamSync(camhandle, true);
 
-        ui->pushButton_ArrayCamSync->setText("Exit Synchronize");
+        ui->pushButton_ArrayCamSync->setText(tr("Exit Synchronize"));
+        ui->pushButton_ArrayCamSync->setProperty("syncOn", true);
     }
     else
     {
-        ui->pushButton_ArrayCamSync->setText("ArrayCam Synchronize");
+        ui->pushButton_ArrayCamSync->setText(tr("ArrayCam Synchronize"));
+        ui->pushButton_ArrayCamSync->setProperty("syncOn", false);
         libqhyccd->SetQHYCCDArrayCamSync(camhandle, false);
 //        if(ix.CamID.contains("QHY992_1"))
 //        {
@@ -863,7 +872,11 @@ void Favorite::on_pushButton_uart_cmd_emmc_enable_clicked(bool checked)
         syncEmmcState();
         return;
     }
-    uint32_t ret = qhyWriteFPGAExtend(camhandle, 700, checked ? 1 : 0);
+    uint32_t protocolRet = QHYCCD_ERROR;
+    const uint32_t protocol = libqhyccd->QHYCCDSetEMMCFrameMode ? qhyReadFPGAExtend(camhandle, 717, &protocolRet) : 0;
+    const bool sdkMode = protocolRet == QHYCCD_SUCCESS && (protocol & 0xFFFFFF00U) == 0x454D0400U;
+    uint32_t ret = sdkMode ? libqhyccd->QHYCCDSetEMMCFrameMode(camhandle, checked) :
+                            qhyWriteFPGAExtend(camhandle, 700, checked ? 1 : 0);
     ui->textEdit_uart_cmd_rev->append(QString("eMMC %1 ret=%2")
                                       .arg(checked ? "enable" : "disable")
                                       .arg(ret));

@@ -49,6 +49,26 @@ server.setRequestHandler("tools/list", async () => {
           properties: {},
         },
       },
+      {
+        name: "camera.list",
+        description: "Scan and list cameras visible to EZCAP.",
+        inputSchema: { type: "object", properties: {} },
+      },
+      {
+        name: "camera.connect",
+        description: "Connect the camera (single camera auto-connect).",
+        inputSchema: { type: "object", properties: {} },
+      },
+      {
+        name: "camera.live",
+        description: "Start/stop continuous live preview.",
+        inputSchema: { type: "object", properties: { on: { type: "boolean" } } },
+      },
+      {
+        name: "camera.setResolution",
+        description: "Set ROI/resolution (x,y,w,h).",
+        inputSchema: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } } },
+      },
     ],
   };
 });

@@ -13,6 +13,7 @@
 #include "disktools.h"
 #include <QUdpSocket>
 #include "msgclient.h"
+#include "frameHistogram.h"
 
 
 //#define CALAB_YAU_PLANETARIUM
@@ -53,6 +54,7 @@ class VideoShowThread;
 class ThreadTempControl;
 class ThreadProcessImage;
 class PixelMagnifierWidget;
+class PixelHistogramWidget;
 
 //-----------执行计划任务线程类-------
 class ExecutePlanTable : public QThread
@@ -99,12 +101,21 @@ class EZCAP : public QMainWindow
 
 public:
     explicit EZCAP(QWidget *parent = 0);
+
+    /* 主窗口显示前先初始化 SDK 资源（InitQHYCCDResource 较慢，内部放在工作线程执行） */
+    void prepareSdkResource();
     ~EZCAP();
 
     bool triggerRetransferAndReceiveFrame();
     bool triggerDdrRetransferAndReceiveFrame();
     bool prepareEmmcReplay(uint32_t replayBlocks, bool restoreFromIni = false);
     bool emmcOperationBusy() const { return emmcOperationActive; }
+    bool fpgaUpgradeActive() const { return fpgaUpgradeThread != nullptr; }
+    bool fpgaUpgradePeripheralBusy() const;
+    void beginFpgaUpgrade(QThread *worker);
+    bool deferFpgaUpgradeRemoval();
+    bool fpgaUpgradeDeviceRemoved() const { return fpgaUpgradeRemovalPending; }
+    void endFpgaUpgrade();
     void resetFrameCount();
 
     QString EZCAP_VER;
@@ -128,7 +139,8 @@ public:
     //重绘缩略图框选位置和尺寸
     void screenViewBoxResize();
     //显示直方图
-    void displayHistogramImage(int x,int y,unsigned char *buf);
+    void displayHistogramImage();
+    void clearFrameHistogram();
 
     //显示focus图像
     void displayFocusImage(int x,int y);
@@ -180,11 +192,23 @@ public:
     void startPumpTimer();
     void stopPumpTimer();
 
-    void updateWindowsTitle();
+    void updateWindowsTitle(bool checkCameraFlash = true);
+    /*按最近一次采集到的相机信息重写窗口标题：不调用 SDK*/
+    void refreshWindowTitle();
+    /*切换语言时只重译主窗口里来自 .ui 的静态文本，刻意不碰窗口标题：
+      标题里是相机 ID/FPGA 版本等运行期信息，重译会被 retranslateUi() 重置成 "EZCAP"*/
+    void retranslateMainWindow();
+    /*updateWindowsTitle() 里从 SDK 读到的标题字段*/
+    char titleSuperSpeedChar = '-';
+    char titleCamStatusChar = '-';
+    uint32_t titleSdkBuildVersion = 0;
     void pnpEventFunc();
     void update_device_status(char *id,int dev_status);
 
     void saveCal();
+
+    /*按指定格式保存计划任务图像：0 FIT / 1 TIF / 2 PNG*/
+    bool savePlannerImage(const QString &fileName, int format, const unsigned char *data);
 
     void adjustScrollBar(uint32_t w, uint32_t h);
 
@@ -235,12 +259,6 @@ private slots:
     /*zoom 菜单中的槽*/
     void zoomFitWindow();
     void zoomFillWindow();
-    void zoom0_25X();
-    void zoom0_5X();
-    void zoom0_75X();
-    void zoom1X();
-    void zoom1_5X();
-    void zoom2X();
 
     void showFPS();
     void showFrameCount();
@@ -248,7 +266,7 @@ private slots:
 
     void displayVideoImage();
 
-    void displayHistogramImageLive();
+    void displayHistogramImageLive(const FrameHistogram &histogram, quint32 generation);
 
     //preview/focus/capture当前活动页改变响应槽函数
     void currentWorkingModeChanged(int workmode);
@@ -308,6 +326,10 @@ private slots:
     void changeToEnglish();
     void changeToChinese();
     void changeToJapanese();
+    void changeToFrench();
+    void changeToSpanish();
+    void changeToRussian();
+    void changeToGerman();
     void activeTestMode();
     void switchDebug();
     void switchTestGuid();
@@ -330,6 +352,7 @@ signals:
     void changeLanguage();
     void connect_camera();
     void disconnect_camera();
+    void cameraVersionAvailable();
 
     void change_fitHeaderInfo();
 
@@ -406,7 +429,7 @@ public:
 
     cv::Mat ImgShow;
     cv::Mat ImgView;
-    cv::Mat ImgHist;
+
     QPoint hoverLabelPos;
     bool hoverLabelPosValid;
     PixelMagnifierWidget *pixelMagnifier;//像素放大镜浮动控件
@@ -486,10 +509,12 @@ public:
 
 
 private:
-    // 释放 getParamsFromCamera 中用 malloc 申请的图像缓冲区（临时方案，配对 free）
-    void freeImageBuffers();
+    /* SDK 资源（InitQHYCCDResource）是否已经初始化过：启动时只做一次 */
+    bool m_sdkResourceReady = false;
 
     // The GUI slot owns the operation until its worker has actually finished.
+    QThread *fpgaUpgradeThread = nullptr;
+    bool fpgaUpgradeRemovalPending = false;
     bool emmcOperationActive = false;
     bool emmcSlotActive = false;
     bool emmcRecording = false;
@@ -498,6 +523,10 @@ private:
     QString pendingEmmcToken;
     bool waitEmmcStatus(uint16_t address, uint32_t mask, uint32_t expected,
                         int timeoutMs, bool cancelling = false);
+    bool emmcFrameSdkAvailable();
+    bool checkEmmcSdkResult(uint32_t result);
+    static uint32_t emmcSdkProgress(void* context);
+    bool emmcSdkCancelling = false;
     bool cancelEmmcRecord();
     bool waitEmmcDownload();
     void finishEmmcOperation();
@@ -549,6 +578,20 @@ private slots:
 
     void on_horizontalScrollBar_ImgShow_valueChanged(int value);
     void on_verticalScrollBar_ImgShow_valueChanged(int value);
+private:
+    FrameHistogram frameHistogram;
+    PixelHistogramWidget *pixelHistogram = nullptr;
+    QAction *pixelHistogramAction = nullptr;
+    quint32 liveHistogramGeneration = 0;
+    bool overscanHistogramValid = false;
+    void renderHistogram();
+    void setFixedZoom(double factor);
+    void setWindowZoom(int mode);
+    void updateScreenViewBox();
+    void publishLiveViewport();
+    QSize videoFrameSize;
+    QSize liveFrameSize;
+    void applyStretchLevels(int black, int white);
 };
 
 extern class EZCAP *mainWidget;//define global class object

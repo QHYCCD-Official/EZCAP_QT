@@ -67,7 +67,7 @@ void CFWSetup::on_spinBox_filterSlotsNum_valueChanged(int arg1)
 
             QTableWidgetItem *tempItem2 = new QTableWidgetItem();
             tempItem2->setTextAlignment(Qt::AlignCenter);
-            tempItem2->setText(QString("Pos %1").arg(i+1));
+            tempItem2->setText(tr("Pos %1").arg(i+1));
             ui->tableWidget_cfwSetup->setItem(i, 1, tempItem2);
         }
     }

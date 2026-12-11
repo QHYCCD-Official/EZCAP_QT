@@ -1,44 +1,17 @@
-# Build outputs
-build/
-output/
+# --- build / deploy output ---
+/build/
+/debug/
+/release/
 
-# Dependencies (large binary libraries)
-# Depend/
-
-# IDE
-.vscode/
-*.user
-*.qws
-
-# Compiled objects
-*.o
-*.obj
-# *.lib
-# *.dll
-*.exe
-*.a
-*.so
-
-# Qt
-*.moc
-*.ui.rc
-Makefile*
+# --- Qt Creator local settings ---
 *.pro.user
+*.pro.user.*
 
-# CMake
-cmake-build-*/
-
-# Windows
-*.tmp
+# --- local source backups (kept outside the repo in practice) ---
+*.bak_mcp
 *.bak
-*.log
-Thumbs.db
-Desktop.ini
+*.orig
 
-# Python
+# --- python caches (mcp_server) ---
 __pycache__/
 *.pyc
-.venv/
-# SVN metadata
-.svn/
-.svn  

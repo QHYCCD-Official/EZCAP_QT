@@ -1,0 +1,174 @@
+================================================================================
+EZCAP Multi-Platform Build System - Quick Start Guide
+================================================================================
+
+================================================================================
+1. First Time Setup
+================================================================================
+
+Step 1: Verify Build System
+   Double-click: output\build_scripts\verify_build_setup.bat
+
+   This will check:
+   - All directories are created
+   - All scripts are present
+   - Qt installation is found
+   - Cross-compile environment exists
+
+Step 2: Review Configuration
+   Check these paths match your environment:
+   - Qt: E:\Qt\Qt5.14.2\5.14.2
+   - Cross-compile: D:\cross_compile
+   - Project: C:\SoftwareSVN\EZCAP_QT_Update\EZCAP_QT
+
+================================================================================
+2. Building for Windows 64-bit
+================================================================================
+
+Method 1: Using Main Menu
+   1. Double-click: output\build_scripts\build_all.bat
+   2. Select option 1 (Build Windows 64-bit only)
+   3. Wait for build to complete
+   4. Find output in: output\windows_64\
+
+Method 2: Direct Build
+   1. Double-click: output\build_scripts\build_windows_64.bat
+   2. Wait for build to complete
+   3. Find output in: output\windows_64\
+
+Output Files:
+   - EZCAP.exe
+   - Qt5*.dll (Core, Gui, Widgets, Network, WebSockets)
+   - MinGW runtime DLLs
+   - platforms\ directory
+
+================================================================================
+3. Building for Linux Platforms
+================================================================================
+
+Linux x86_64:
+   1. Double-click: output\build_scripts\build_linux_x86_64.bat
+   2. Output: output\linux_x86_64\ezcap-qt-linux-x86_64.deb
+
+Raspberry Pi 32-bit:
+   1. Double-click: output\build_scripts\build_raspberry_pi_32.bat
+   2. Output: output\raspberry_pi_32\ezcap-qt-rpi32.deb
+
+Raspberry Pi 64-bit:
+   1. Double-click: output\build_scripts\build_raspberry_pi_64.bat
+   2. Output: output\raspberry_pi_64\ezcap-qt-rpi64.deb
+
+RK3588 Platform:
+   1. Double-click: output\build_scripts\build_rk3588.bat
+   2. Output: output\rk3588\ezcap-qt-rk3588.deb
+
+Note: Requires cross-compile toolchain at D:\cross_compile
+
+================================================================================
+4. Building for macOS Platforms
+================================================================================
+
+macOS ARM (Apple Silicon):
+   1. Double-click: output\build_scripts\build_mac_arm.bat
+   2. Output: output\mac_arm\EZCAP.app
+
+macOS x86_64 (Intel):
+   1. Double-click: output\build_scripts\build_mac_x86_64.bat
+   2. Output: output\mac_x86_64\EZCAP.app
+
+Note: Requires cross-compile toolchain at D:\cross_compile
+
+================================================================================
+5. Building All Platforms
+================================================================================
+
+Using Main Menu:
+   1. Double-click: output\build_scripts\build_all.bat
+   2. Select option A (Build ALL platforms)
+   3. Wait for all builds to complete
+   4. Check output\ directory for all platforms
+
+Using Individual Scripts:
+   Run each output\build_scripts\build_*.bat script one by one
+
+================================================================================
+6. Output Directory Structure
+================================================================================
+
+output\
+  ├── windows_64\           Windows 64-bit binaries
+  ├── linux_x86_64\         Linux x86_64 DEB package
+  ├── raspberry_pi_32\      Raspberry Pi 32-bit DEB package
+  ├── raspberry_pi_64\      Raspberry Pi 64-bit DEB package
+  ├── rk3588\               RK3588 platform DEB package
+  ├── mac_arm\              macOS ARM application bundle
+  └── mac_x86_64\           macOS x86_64 application bundle
+
+================================================================================
+7. Troubleshooting
+================================================================================
+
+Problem: Qt not found
+Solution: Install Qt 5.14.2 at E:\Qt\Qt5.14.2\5.14.2
+          Or edit output\build_scripts\build_windows_64.bat to update QT_ROOT path
+
+Problem: Cross-compiler not found
+Solution: Install cross-compile toolchain at D:\cross_compile
+          Or edit output\toolchains\toolchain_*.cmake files to update paths
+
+Problem: Build fails
+Solution: 1. Check output\build_scripts\verify_build_setup.bat output
+          2. Review BUILD_README.txt for detailed requirements
+          3. Check error messages in build output
+
+Problem: Missing dependencies
+Solution: For Windows - Check Depend\x64 directory
+          For Linux/Mac - Check cross-compile sysroot
+
+================================================================================
+8. Platform-Specific Notes
+================================================================================
+
+Windows 64-bit:
+   - Ready to use with Qt 5.14.2
+   - No cross-compilation needed
+   - Output is ready to run
+
+Linux Platforms:
+   - Requires cross-compile toolchain
+   - Output is DEB package
+   - Install on target with: sudo dpkg -i package.deb
+
+macOS Platforms:
+   - Requires cross-compile toolchain
+   - Output is .app bundle
+   - DMG creation requires macOS tools
+
+================================================================================
+9. Next Steps
+================================================================================
+
+After successful build:
+   1. Test the application on target platform
+   2. Create installer packages if needed
+   3. Distribute to users
+
+For detailed information:
+   - See BUILD_README.txt for complete documentation
+   - See output\BUILD_SYSTEM_SUMMARY.txt for overview
+
+================================================================================
+10. Support
+================================================================================
+
+For build system issues:
+   - Check BUILD_README.txt
+   - Run verify_build_setup.bat
+   - Review error messages
+
+For application issues:
+   - Contact development team
+   - Check application logs
+
+================================================================================
+

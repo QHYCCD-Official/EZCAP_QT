@@ -60,7 +60,7 @@ void ToolBurst::camera_connected()
 
     if(!ix.canFilterWheel || !ix.CFW_Plugged)
     {
-        ui->tableWidget_Burst->horizontalHeaderItem(4)->setText("CFW(N/A)");
+        ui->tableWidget_Burst->horizontalHeaderItem(4)->setText(tr("CFW(N/A)"));
     }
 
     int rowCount = ui->tableWidget_Burst->rowCount();

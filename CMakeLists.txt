@@ -62,9 +62,18 @@ set(SOURCES
     src/msgclient.cpp
     src/mcpIpcServer.cpp
     src/pixelMagnifier.cpp
+    src/pixelHistogramWidget.cpp
     src/toolBurst.cpp
     src/threadBurstCapture.cpp
     src/tools/upgrade/upgradeCenter.cpp
+    src/frameCalibration.cpp
+    src/highSpeedSaver.cpp
+    src/calibrationAccumulator.cpp
+    src/guardBuffer.cpp
+    src/calibrationNaming.cpp \
+    src/tools/upgrade/fpgaUpgradeWorker.cpp
+    src/tools/upgrade/thpIapWorker.cpp
+    src/tools/upgrade/thpCyUsbTransport.cpp
     )
 #qt5_generate_moc(${SOURCES} TARGET QCAP)
 qt5_wrap_ui(SOURCES
@@ -93,6 +102,7 @@ qt5_wrap_ui(SOURCES
     ui/upgradeCenter.ui
     )
 qt5_wrap_cpp(SOURCES
+    include/pixelHistogramWidget.h
     include/about.h
     include/borderLayout.h
     include/cameraChooser.h
@@ -134,6 +144,8 @@ qt5_wrap_cpp(SOURCES
     include/toolBurst.h
     include/threadBurstCapture.h
     include/tools/upgrade/upgradeCenter.h
+    include/tools/upgrade/fpgaUpgradeWorker.h
+    include/tools/upgrade/thpIapWorker.h
 
     include/fitsio.h
     include/opencv2/core/core_c.h
@@ -158,7 +170,7 @@ if (WIN32)
 endif (WIN32)
 
 if (WIN32)
-	target_link_libraries(QCAP Qt5::Widgets Qt5::Core Qt5::Gui Qt5::Network Qt5::WebSockets cfitsio.dll opencv_core249.dll opencv_highgui249.dll opencv_imgproc249.dll)
+	target_link_libraries(QCAP Qt5::Widgets Qt5::Core Qt5::Gui Qt5::Network Qt5::WebSockets setupapi cfitsio.dll opencv_core249.dll opencv_highgui249.dll opencv_imgproc249.dll)
 else ()
 	target_link_libraries(QCAP Qt5::Widgets Qt5::Core Qt5::Gui Qt5::Network Qt5::WebSockets cfitsio opencv_highgui opencv_imgproc opencv_core opencv_imgcodecs opencv_video opencv_videoio usb-1.0)
 endif ()

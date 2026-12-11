@@ -60,7 +60,7 @@
      <string>Debug</string>
     </property>
    </widget>
-   <widget class="QLabel" name="label_ImgShow">
+   <widget class="ImageDisplayLabel" name="label_ImgShow">
     <property name="geometry">
      <rect>
       <x>270</x>
@@ -383,6 +383,13 @@
   <widget class="QStatusBar" name="statusBar"/>
  </widget>
  <layoutdefault spacing="6" margin="11"/>
+ <customwidgets>
+  <customwidget>
+   <class>ImageDisplayLabel</class>
+   <extends>QLabel</extends>
+   <header>imageDisplayLabel.h</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="../res.qrc"/>
  </resources>

@@ -18,6 +18,8 @@
 #include "ui_phdLink.h"
 #include "about.h"
 #include "fitHeader.h"
+#include "guardBuffer.h"
+#include "calibrationNaming.h"
 #include "ui_fitHeader.h"
 #include "cameraChooser.h"
 #include "ui_cameraChooser.h"
@@ -45,6 +47,7 @@
 #include "toolTrigger.h"
 #include "ui_toolTrigger.h"
 #include "pixelMagnifier.h"
+#include "pixelHistogramWidget.h"
 #include "toolCorrectCenter.h"
 #include "ui_toolCorrectCenter.h"
 
@@ -58,7 +61,6 @@
 #include <QScopeGuard>
 #include <QUuid>
 #include "outputdebug.h"
-#include <cstdlib>   // malloc / free
 
 #include "qthread.h"
 #include "protocol.h"
@@ -70,9 +72,11 @@
 #include <QtCore>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSplitter>
 #include <QCloseEvent>
 #include <QMessageBox>
 #include <QMenu>
+#include <QActionGroup>
 #include <QDesktopServices>
 #include <QException>
 #include <QMutex>
@@ -80,6 +84,7 @@
 #include <QDebug>
 #include <QTemporaryFile>
 #include <QCursor>
+#include <algorithm>
 #include <climits>
 
 EZCAP *mainWidget;
@@ -99,11 +104,11 @@ QMutex fpsMutex;
 QMutex gpsMutex;
 QMutex copyMutex;
 QMutex showMutex;
-QMutex histMutex;
 QMutex saveMutex;
 QMutex calMutex;
 
 qhyccd_handle *camhandle;
+QString g_mcpRequestedCamId;   // camera id requested via MCP (bypasses the chooser)
 
 static bool writeRawImage(const QString &fileName, const unsigned char *data,
                           uint32_t width, uint32_t height, uint32_t bits,
@@ -149,7 +154,7 @@ quint16 glClientPort;
 
 #endif
 
-void EZCAP::updateWindowsTitle()
+void EZCAP::updateWindowsTitle(bool checkCameraFlash)
 {
     uint8_t superSpeed ='-';
     uint8_t camStatus = '-';
@@ -162,7 +167,8 @@ void EZCAP::updateWindowsTitle()
         superSpeed = superSpeed + 2 +48;//48=0(ascii code) In SDK 0=usb2.0 1=usb3.0 , so speed+=2
         camStatus = libqhyccd->GetCameraStatusFromID(camid)+48;//48=0(ascii code)
 
-        if(libqhyccd->IsQHYCCDControlAvailable(camhandle,CAM_Sensor_ULVO_Status)==QHYCCD_SUCCESS)
+        if(checkCameraFlash &&
+           libqhyccd->IsQHYCCDControlAvailable(camhandle,CAM_Sensor_ULVO_Status)==QHYCCD_SUCCESS)
         {
             int configLength = 64;
             char configString_raw64[configLength];
@@ -175,19 +181,19 @@ void EZCAP::updateWindowsTitle()
                 if(QChar(configString_raw64[0]) != '0' && QString(configString_raw64[0]) != "\uFFFF" ) //fiber camera do have flash check so it return 0 is ok
                 {
                     QMessageBox msgBox_flash_Check;
-                    msgBox_flash_Check.setText(QString("Camera [%1] Flash Error").arg(ix.CamID));
+                    msgBox_flash_Check.setText(tr("Camera [%1] Flash Error").arg(ix.CamID));
                     msgBox_flash_Check.exec();
                 }
                 else
                 {
-                    mainWidget->statusLabel_frame_status->setText(QString("can not verify flash"));
+                    mainWidget->statusLabel_frame_status->setText(tr("can not verify flash"));
                 }
             }
 
             if(configString_raw64[15] == 1)
             {
                 QMessageBox msgBox_Ulvo_Check;
-                msgBox_Ulvo_Check.setText(QString("Camera [%1] may not able to achieve maximum cooling power").arg(ix.CamID));
+                msgBox_Ulvo_Check.setText(tr("Camera [%1] may not able to achieve maximum cooling power").arg(ix.CamID));
                 msgBox_Ulvo_Check.exec();
             }
             else
@@ -213,10 +219,38 @@ void EZCAP::updateWindowsTitle()
         statusLabel_PRESS->clear();
     }
 
+    titleSuperSpeedChar = (char)superSpeed;
+    titleCamStatusChar = (char)camStatus;
+    titleSdkBuildVersion = sdk_build_version;
+
+    refreshWindowTitle();
+}
+
+void EZCAP::refreshWindowTitle()
+{
+    /*标题栏是相机运行期信息的展示位，不参与翻译：这里全部用字面量，
+      避免切语言时标题文本被重新翻译（也会导致标题被 retranslateUi() 重置）*/
     if(ix.CamID.contains("PCIE") || ix.CamID.contains("ERIS"))
-        this->setWindowTitle(tr("EZCAP:[") + EZCAP_VER + "] Cam-ID:[" + ix.CamID +"] FPGA.A:[" + ix.FPGAVer + "] FPGA.B:[" + ix.FPGAVer1 + "] PCIEVersion:[" + ix.driverVer +"] Conn:[" + QString((char)camStatus) + "] Build:[" + QString::number(sdk_build_version) +"]");
+        this->setWindowTitle(QStringLiteral("EZCAP:[") + EZCAP_VER + "] Cam-ID:[" + ix.CamID +"] FPGA.A:[" + ix.FPGAVer + "] FPGA.B:[" + ix.FPGAVer1 + "] PCIEVersion:[" + ix.driverVer +"] Conn:[" + QString(titleCamStatusChar) + "] Build:[" + QString::number(titleSdkBuildVersion) +"]");
     else
-        this->setWindowTitle(tr("EZCAP:[") + EZCAP_VER + "] Cam-ID:[" + ix.CamID +"] FPGA.A:[" + ix.FPGAVer + "] FPGA.B:[" + ix.FPGAVer1 + "] FWVersion:[" + ix.driverVer +"] USB:[" + QString((char)superSpeed) + "] Conn:[" + QString((char)camStatus) + "] Build:[" + QString::number(sdk_build_version) +"]");
+        this->setWindowTitle(QStringLiteral("EZCAP:[") + EZCAP_VER + "] Cam-ID:[" + ix.CamID +"] FPGA.A:[" + ix.FPGAVer + "] FPGA.B:[" + ix.FPGAVer1 + "] FWVersion:[" + ix.driverVer +"] USB:[" + QString(titleSuperSpeedChar) + "] Conn:[" + QString(titleCamStatusChar) + "] Build:[" + QString::number(titleSdkBuildVersion) +"]");
+}
+
+/*ui->retranslateUi(this) 会把窗口标题也重置回 .ui 里的 "EZCAP"（Windows 上立刻重绘标题栏，
+能看到相机信息闪一下再回来），所以切语言时改用这个函数：只重译主窗口里来自 .ui 的静态文本，
+标题由 refreshWindowTitle()/updateWindowsTitle() 单独维护。*/
+void EZCAP::retranslateMainWindow()
+{
+    ui->plainTextEdit_debug->setPlaceholderText(tr("Debug"));
+    ui->label_focusAssistant->setText(tr("Focus Assistant"));
+    ui->fwhm_focusAssistant->setText(tr("FWHM"));
+    ui->peakIntensity_focusAssistant->setText(tr("Peak Intensity"));
+    ui->pBtn_linear->setText(tr("Linear"));
+    ui->pBtn_thermal->setText(tr("Thermal"));
+    ui->pBtn_false->setText(tr("False"));
+    ui->pBtn_invert->setText(tr("Invert"));
+    /*peak_value_focusAssistant / fwhm_value_focusAssistant 显示的是实时测量值，
+      retranslateUi() 会把它们复位成 "0"，这里刻意不复位。*/
 }
 
 QString device_status_string_out = QString("①②③④⑤⑥⑦⑧");
@@ -337,7 +371,7 @@ void pnpEventExFunc()
     DBGOPT_INFO(".....pnpEventExFunc......");
 
     pnp_counter++;
-    mainWidget->statusLabel_SDKmsg->setText("PNP: " + QString::number(pnp_counter) + "  Err: " + QString::number(transfer_error_counter));
+    mainWidget->statusLabel_SDKmsg->setText(QCoreApplication::translate("EZCAP", "PNP: ") + QString::number(pnp_counter) + "  Err: " + QString::number(transfer_error_counter));
     mainWidget->ui->plainTextEdit_debug->appendPlainText(QString("pnpEvent  [%1]").arg(mainWidget->statusLabel_SDKmsg->text()));
 }
 void transferEventErrorFunc(){
@@ -351,7 +385,7 @@ void transferEventErrorFunc(){
     DBGOPT_INFO(".....transferEventErrorFunc......");
 
     transfer_error_counter++;
-    mainWidget->statusLabel_SDKmsg->setText("P:" + QString::number(pnp_counter) + " E: " + QString::number(transfer_error_counter));
+    mainWidget->statusLabel_SDKmsg->setText(QCoreApplication::translate("EZCAP", "P:") + QString::number(pnp_counter) + " E: " + QString::number(transfer_error_counter));
     mainWidget->ui->plainTextEdit_debug->appendPlainText(QString("Err  [%1]").arg(mainWidget->statusLabel_SDKmsg->text()));
 }
 void pnp_Event_In_Func(char *id){
@@ -416,6 +450,8 @@ void pnp_Event_Out_Func(char *id)
         OutputDebug("EZCAP | %s | %s | Cam Out Compare false  [%s] [%s]", __FILE__, __FUNCTION__, id, ix.CamID.toStdString().c_str());
         return ;
     }
+    // A duplicate removal notification must never toggle the action back to connect.
+    if(!ix.isConnected || mainWidget->deferFpgaUpgradeRemoval()) return;
     if(managerMenu->ui->pBtn_live_preview->isEnabled())
     {
         ix.cameraState = Camera_Idle; //todo need to extract a disconnect function and enable the preview button
@@ -427,6 +463,37 @@ void pnp_Event_Out_Func(char *id)
     else if(ix.camStreamMode == 1)
         mainMenuBar->actCntLive->trigger(); //Do disconnect
 }
+bool EZCAP::fpgaUpgradePeripheralBusy() const
+{
+    return ix.CFWStatus == CFW_Moving || cfwTimer->isActive() || PumpTimer->isActive() ||
+           PumpV2CycleTimer->isActive() || PumpV2CycleSecondTimer->isActive();
+}
+
+void EZCAP::beginFpgaUpgrade(QThread *worker)
+{
+    fpgaUpgradeThread = worker;
+}
+
+bool EZCAP::deferFpgaUpgradeRemoval()
+{
+    if(!fpgaUpgradeThread)
+        return false;
+    fpgaUpgradeRemovalPending = true;
+    fpgaUpgradeThread->requestInterruption();
+    return true;
+}
+
+void EZCAP::endFpgaUpgrade()
+{
+    fpgaUpgradeThread = nullptr;
+    if(fpgaUpgradeRemovalPending)
+    {
+        fpgaUpgradeRemovalPending = false;
+        QByteArray cameraId = ix.CamID.toLatin1();
+        pnp_Event_Out_Func(cameraId.data());
+    }
+}
+
 void data_Event_Single_Func(char *id, uint8_t *imageData)
 {
     OutputDebug("EZCAP | %s | %s | img +Single  [%s]", __FILE__, __FUNCTION__, id);
@@ -465,6 +532,45 @@ QString getLocalIp()
  * @brief EZCAP::EZCAP
  * @param parent
  */
+namespace
+{
+/* 连接在主线程里同步执行：这里短暂处理几次事件，让"连接中"的进度条能滚动起来 */
+void pumpUiEvents(int milliseconds)
+{
+    QElapsedTimer timer;
+    timer.start();
+
+    while(timer.elapsed() < milliseconds)
+    {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
+        QThread::msleep(5);
+    }
+}
+/* 阻塞的 SDK 调用（例如 InitQHYCCD 要几十毫秒到几秒）放到工作线程执行，
+   主线程继续跑事件循环：这样"连接中"的进度条能一直滚动，窗口也不会变成"未响应" */
+template <typename Callable>
+auto runSdkCallKeepingUiAlive(Callable call) -> decltype(call())
+{
+    typedef decltype(call()) ResultType;
+    ResultType result = ResultType();
+
+    QThread *worker = QThread::create([&call, &result]() { result = call(); });
+    if(worker == NULL)
+        return call();
+
+    worker->start();
+    while(worker->isRunning())
+    {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+        QThread::msleep(10);
+    }
+    worker->wait();
+    delete worker;
+
+    return result;
+}
+} // namespace
+
 EZCAP::EZCAP(QWidget *parent) :
     QMainWindow(parent),
     ui(new Ui::EZCAP)
@@ -563,6 +669,38 @@ EZCAP::EZCAP(QWidget *parent) :
     scrollArea_ImgShow_Total->layout()->setContentsMargins(0, 0, 0, 0);
     scrollArea_ImgShow_Total->layout()->setSpacing(0);
 
+    auto *previewSplitter = new QSplitter(Qt::Vertical, ui->centralWidget);
+    previewSplitter->setChildrenCollapsible(false);
+    previewSplitter->addWidget(scrollArea_ImgShow_Total);
+    pixelHistogram = new PixelHistogramWidget(previewSplitter);
+    previewSplitter->addWidget(pixelHistogram);
+    previewSplitter->setStretchFactor(0, 1);
+    previewSplitter->setStretchFactor(1, 0);
+    previewSplitter->setSizes({520, pixelHistogram->sizeHint().height()});
+    pixelHistogram->hide();
+
+    pixelHistogramAction = new QAction(tr("Pixel Histogram"), mainMenuBar);
+    pixelHistogramAction->setCheckable(true);
+    mainMenuBar->menuTools->insertAction(mainMenuBar->actFrameToolCapCal, pixelHistogramAction);
+    mainMenuBar->menuTools->insertSeparator(mainMenuBar->actFrameToolCapCal);
+    connect(this, &EZCAP::changeLanguage, this, [this] {
+        pixelHistogramAction->setText(tr("Pixel Histogram"));
+        pixelHistogram->retranslate();
+    });
+    const auto refreshPreview = [this] {
+        QTimer::singleShot(0, this, [this] { resizeEvent(nullptr); });
+    };
+    connect(previewSplitter, &QSplitter::splitterMoved, this, refreshPreview);
+    connect(pixelHistogramAction, &QAction::toggled, this, [this, refreshPreview](bool visible) {
+        if(visible)
+            pixelHistogram->setHistogram(frameHistogram);
+        pixelHistogram->setVisible(visible);
+        refreshPreview();
+    });
+    connect(pixelHistogram, &PixelHistogramWidget::closeRequested, this, [this] {
+        pixelHistogramAction->setChecked(false);
+    });
+
     ui->horizontalScrollBar_ImgShow->setVisible(false);
     ui->verticalScrollBar_ImgShow->setVisible(false);
     ui->widgetFocusAssistant->setVisible(false);
@@ -610,7 +748,7 @@ EZCAP::EZCAP(QWidget *parent) :
     mainLayout = new BorderLayout();
     mainLayout->setSpacing(1);
     mainLayout->addWidget(ui->scrollArea_manager, BorderLayout::West);
-    mainLayout->addWidget(scrollArea_ImgShow_Total, BorderLayout::Center);
+    mainLayout->addWidget(previewSplitter, BorderLayout::Center);
     mainLayout->addWidget(mainMenuBar, BorderLayout::North);//test menubar in Mac os
     mainLayout->addWidget(ui->statusBar, BorderLayout::South);
     ui->centralWidget->setLayout(mainLayout);
@@ -688,14 +826,15 @@ EZCAP::EZCAP(QWidget *parent) :
     connect(mainMenuBar->actEnglish,              SIGNAL(triggered()),     this, SLOT(changeToEnglish()));
     connect(mainMenuBar->actChinese,              SIGNAL(triggered()),     this, SLOT(changeToChinese()));
     connect(mainMenuBar->actJapanese,             SIGNAL(triggered()),     this, SLOT(changeToJapanese()));
+    connect(mainMenuBar->actFrance,               SIGNAL(triggered()),     this, SLOT(changeToFrench()));
+    connect(mainMenuBar->actSpain,                SIGNAL(triggered()),     this, SLOT(changeToSpanish()));
+    connect(mainMenuBar->actRussia,               SIGNAL(triggered()),     this, SLOT(changeToRussian()));
+    connect(mainMenuBar->actGermany,              SIGNAL(triggered()),     this, SLOT(changeToGerman()));
     connect(mainMenuBar->actFitWindow,            SIGNAL(triggered()),     this, SLOT(zoomFitWindow()));
     connect(mainMenuBar->actFillWindow,           SIGNAL(triggered()),     this, SLOT(zoomFillWindow()));
-    connect(mainMenuBar->act0_25X,                SIGNAL(triggered()),     this, SLOT(zoom0_25X()));
-    connect(mainMenuBar->act0_5X,                 SIGNAL(triggered()),     this, SLOT(zoom0_5X()));
-    connect(mainMenuBar->act0_75X,                SIGNAL(triggered()),     this, SLOT(zoom0_75X()));
-    connect(mainMenuBar->act1X,                   SIGNAL(triggered()),     this, SLOT(zoom1X()));
-    connect(mainMenuBar->act1_5X,                 SIGNAL(triggered()),     this, SLOT(zoom1_5X()));
-    connect(mainMenuBar->act2X,                   SIGNAL(triggered()),     this, SLOT(zoom2X()));
+    connect(mainMenuBar->zoomActions, &QActionGroup::triggered, this, [this](QAction *action) {
+        if(action->data().isValid()) setFixedZoom(action->data().toInt() / 100.0);
+    });
     connect(mainMenuBar->actTechnicalSupport,     SIGNAL(triggered()),     this, SLOT(technicalSupport()));
     connect(mainMenuBar->actOtherCameraSetup,     SIGNAL(triggered()),     this, SLOT(showOtherCameraSetup()));
 
@@ -753,6 +892,7 @@ EZCAP::EZCAP(QWidget *parent) :
     connect(cameraChooser, SIGNAL(connect_camera()), toolTrigger_dialog,SLOT(camera_connected()));
     connect(cameraChooser, SIGNAL(connect_camera()), toolCorrectCenter_dialog, SLOT(camera_connected()));
     connect(cameraChooser, SIGNAL(connect_camera()), otherCameraSetup_dialog,  SLOT(camera_connected()));
+    connect(cameraChooser, SIGNAL(connect_camera()), darkFrameTool_dialog,     SLOT(camera_connected()));
 
     //主窗口的相机连接操作
     connect(this, SIGNAL(connect_camera()),    managerMenu,       SLOT(camera_connected()));
@@ -766,6 +906,7 @@ EZCAP::EZCAP(QWidget *parent) :
     connect(this, SIGNAL(connect_camera()),    toolTrigger_dialog,SLOT(camera_connected()));
     connect(this, SIGNAL(connect_camera()),    toolCorrectCenter_dialog, SLOT(camera_connected()));
     connect(this, SIGNAL(connect_camera()),    otherCameraSetup_dialog,  SLOT(camera_connected()));
+    connect(this, SIGNAL(connect_camera()),    darkFrameTool_dialog, SLOT(camera_connected()));
 
     //主窗口的相机断开操作
     connect(this, SIGNAL(disconnect_camera()), mainMenuBar,       SLOT(camera_disconnected()));
@@ -1063,11 +1204,8 @@ EZCAP::EZCAP(QWidget *parent) :
     //初始化图像数据内存
     ix.ImgData                   = NULL;
     ix.ImgData_Last              = NULL;
-    ix.ImgData_GPS               = NULL;
     ix.ImgData_Save              = NULL;
     ix.ImgData_Dark              = NULL;
-    ix.ImgData_CalSave           = NULL;
-    ix.ImgData_FB                = NULL;
     //初始化相机连接状态
     ix.isConnected               = false;
     //初始化相机状态
@@ -1097,9 +1235,8 @@ EZCAP::EZCAP(QWidget *parent) :
     ix.CalibrateOverscan         = false;
     ix.saveTHPFile               = false;
     //初始化图像拉伸
-    ix.autoStretchMode           = 0;
+    ix.autoStretchMode           = StretchMode_NoiseFloor;
     ix.StretchStep               = 256;
-    memset(ix.Histogram, 0, 256);
     memset(ix.LUT_1, 0, 3);
     memset(ix.StretchLUT, 0, 65536);
     //初始化图像显示控件参数
@@ -1110,8 +1247,8 @@ EZCAP::EZCAP(QWidget *parent) :
     //初始化语言
     ix.lang                      = "EN";
     //初始化图像缩放
-    ix.zoomMode                  = Zoom_SpecifyScaling;
-    ix.lastZoomMode              = Zoom_SpecifyScaling;
+    ix.zoomMode                  = Zoom_FitWindow;
+    ix.lastZoomMode              = Zoom_FitWindow;
     //初始化OBS
     ix.dateOBS                   = "";
     //初始化OSD
@@ -1189,7 +1326,7 @@ EZCAP::EZCAP(QWidget *parent) :
     iniFileParams.wPos_Focus = 65535;
     iniFileParams.bPos_Capture = 0;
     iniFileParams.wPos_Capture = 65535;
-    iniFileParams.autoStretchMode = 0;
+    iniFileParams.autoStretchMode = StretchMode_NoiseFloor;
     iniFileParams.ignoreOverScan = false;
     iniFileParams.calibrateOverScan = false;
     iniFileParams.calConstant = 1000;
@@ -1199,14 +1336,36 @@ EZCAP::EZCAP(QWidget *parent) :
     mainMenuBar->actTestGuid->setChecked(iniFileParams.testGuider);
     mainMenuBar->actTestMode->setChecked(iniFileParams.autoConnect);
 
+    //先把上次保存的语言读出来，再装翻译：否则每次启动都固定从英文开始，
+    //用户改过的语言重启后就丢了
+    {
+        const QString path_lang = QDir::toNativeSeparators(
+                    QCoreApplication::applicationDirPath() + "/EZCAP.ini");
+        QSettings iniLang(path_lang, QSettings::IniFormat);
+        iniLang.beginGroup("SoftSetting");
+        ix.lang = iniLang.value("Language", "EN").toString();
+        iniLang.endGroup();
+        iniFileParams.lang = ix.lang;
+    }
+
     // switch to current language.
     languageChanged();
+
+    qCritical() << "EZCAP: UI language =" << ix.lang;
 
     //init lang menu
     if(ix.lang.compare("CN") == 0)
         mainMenuBar->actChinese->setChecked(true);
     else if(ix.lang.compare("JP") == 0)
         mainMenuBar->actJapanese->setChecked(true);
+    else if(ix.lang.compare("FR") == 0)
+        mainMenuBar->actFrance->setChecked(true);
+    else if(ix.lang.compare("ES") == 0)
+        mainMenuBar->actSpain->setChecked(true);
+    else if(ix.lang.compare("RU") == 0)
+        mainMenuBar->actRussia->setChecked(true);
+    else if(ix.lang.compare("DE") == 0)
+        mainMenuBar->actGermany->setChecked(true);
     else
         mainMenuBar->actEnglish->setChecked(true);
 
@@ -1228,6 +1387,9 @@ EZCAP::EZCAP(QWidget *parent) :
         iniFileParams.fullScreen          = iniRead->value("fullScreen",           false).toBool();
         iniFileParams.enableMsgClient     = iniRead->value("enableMsgClient",      false).toBool();
         iniFileParams.msgClientName       = iniRead->value("msgClientName",    "NotName").toString();
+        //像素放大镜开关：恢复上次保存状态（默认开启）
+        if(mainMenuBar && mainMenuBar->actPixelMagnifier)
+            mainMenuBar->actPixelMagnifier->setChecked(iniRead->value("PixelMagnifier", true).toBool());
         iniRead->endGroup();
 
         DBGOPT_INFO("Constructor: autoConnectLive = %d", iniFileParams.autoConnectLive);
@@ -1289,7 +1451,9 @@ EZCAP::EZCAP(QWidget *parent) :
     liveCap = new LiveCapThread();
     connect(liveCap, SIGNAL(gotGPSData()), gpsTool_dialog, SLOT(updateGPSInfo()));
     connect(liveCap, SIGNAL(gotFPSData()), this, SLOT(showFPS()));
-    connect(liveCap, SIGNAL(gotHistData()), this, SLOT(displayHistogramImageLive()));
+    qRegisterMetaType<FrameHistogram>("FrameHistogram");
+    connect(liveCap, &LiveCapThread::gotHistData, this, &EZCAP::displayHistogramImageLive,
+            Qt::QueuedConnection);
     ix.darkSave = false;
     ix.canDarkSave = false;
     ix.darkNum = 0;
@@ -1298,11 +1462,16 @@ EZCAP::EZCAP(QWidget *parent) :
     threadProcessImage = new ThreadProcessImage();
     connect(threadProcessImage, SIGNAL(gotCalData()), this, SLOT(saveCal2Image()));
 
+    //实时模式下"抓取一帧用于保存"由采集线程完成：LiveCapThread 消费 ix.saveFlag 后
+    //emit gotSaveData()，而快照/录像的保存槽都连在 threadProcessImage 的 gotSaveData 上。
+    //这里把采集线程的信号转发过去，否则实时模式点 Snapshot 后永远等不到回调，
+    //按钮会一直灰着且图像不会保存。
+    connect(liveCap, SIGNAL(gotSaveData()), threadProcessImage, SIGNAL(gotSaveData()));
+
     videoShowThread = new VideoShowThread();
 
     threadTempControl = new ThreadTempControl();
 
-    ImgHist.create(cv::Size(managerMenu->ui->img_hist->width(), managerMenu->ui->img_hist->height()), CV_8UC3);
 
     ImgView.create(cv::Size(managerMenu->ui->img_screenView->width(), managerMenu->ui->img_screenView->height()), CV_8UC3);
     memset(ImgView.data, 0, managerMenu->ui->img_screenView->width() * managerMenu->ui->img_screenView->height() * 3);
@@ -1805,7 +1974,8 @@ void EZCAP::showEvent(QShowEvent *)
 //        this->loadParasFromIni();
         initLibqhyccd();
 
-        if(libqhyccd->GetQHYCCDPCIECardNum && libqhyccd->GetQHYCCDPCIECardVer)
+        //SDK 资源初始化失败时 libqhyccd 会被释放，这里必须先判空
+        if(libqhyccd != NULL && libqhyccd->GetQHYCCDPCIECardNum && libqhyccd->GetQHYCCDPCIECardVer)
         {
             QString strVer = "";
             uint32_t num, year,month,day,subday;
@@ -1863,9 +2033,32 @@ void EZCAP::showEvent(QShowEvent *)
         }
 }
 
+/* 主窗口显示前调用：先显示 Loading 窗口，再把耗时的 SDK 资源初始化做完 */
+void EZCAP::prepareSdkResource()
+{
+    initLibqhyccd();
+}
+
 void EZCAP::initLibqhyccd(){
+    //SDK 资源初始化只做一次：主窗口显示前（启动 Loading 窗口期间）已经初始化过的话，
+    //showEvent() 里这次直接返回
+    if(m_sdkResourceReady)
+        return;
+
+    if(libqhyccd == NULL)
+    {
+        DBGOPT_WARNING("initLibqhyccd: libqhyccd is NULL, SDK not loaded");
+        m_sdkResourceReady = true;
+        return;
+    }
+
     unsigned int ret=NULL;
-    ret =libqhyccd->InitQHYCCDResource(); //ret = InitQHYCCDResource();
+
+    //InitQHYCCDResource 在部分机型/驱动上要好几秒：放到工作线程执行，
+    //启动时的 Loading 窗口才能保持滚动，不会变成"未响应"
+    ret = runSdkCallKeepingUiAlive([this]() {
+        return libqhyccd->InitQHYCCDResource();
+    });
     if(ret != QHYCCD_SUCCESS)
     {
         DBGOPT_WARNING("InitQHYCCDResource() failed!");
@@ -1879,6 +2072,8 @@ void EZCAP::initLibqhyccd(){
     {
         qDebug() << "EZCAP   InitQHYCCDSDK success";
     }
+
+    m_sdkResourceReady = true;
 
     if(about_dialog)
     {
@@ -2082,8 +2277,37 @@ EZCAP::~EZCAP()
         mainLayout = NULL;
     }
 
-    // 图像缓冲区改为 malloc 分配，统一用 free 释放
-    freeImageBuffers();
+    if(ix.ImgData_Last)
+    {
+        guardFree(ix.ImgData_Last);
+        ix.ImgData_Last = NULL;
+    }
+    if(ix.ImgData)
+    {
+        guardFree(ix.ImgData);
+        ix.ImgData = NULL;
+    }
+    if(ix.ImgData_GPS)
+    {
+        guardFree(ix.ImgData_GPS);
+        ix.ImgData_GPS = NULL;
+    }
+    if(ix.ImgData_FB)
+    {
+        guardFree(ix.ImgData_FB);
+        ix.ImgData_FB = NULL;
+    }
+
+    if(ix.ImgData_Save)
+    {
+        guardFree(ix.ImgData_Save);
+        ix.ImgData_Save = NULL;
+    }
+    if(ix.ImgData_Dark)
+    {
+        guardFree(ix.ImgData_Dark);
+        ix.ImgData_Dark = NULL;
+    }
 
     if(!ImgShow.empty())
     {
@@ -2092,10 +2316,6 @@ EZCAP::~EZCAP()
     if(!ImgView.empty())
     {
         ImgView.release();
-    }
-    if(!ImgHist.empty())
-    {
-        ImgHist.release();
     }
 
     if(runCFWOrder)
@@ -2111,19 +2331,6 @@ EZCAP::~EZCAP()
     }
 
     delete ui;
-}
-
-// 释放 getParamsFromCamera 中用 malloc 申请的图像缓冲区
-// 注意：这些指针只能与 free() 配对，不能再使用 delete/delete[]
-void EZCAP::freeImageBuffers()
-{
-    free(ix.ImgData);         ix.ImgData         = NULL;
-    free(ix.ImgData_Last);    ix.ImgData_Last    = NULL;
-    free(ix.ImgData_GPS);     ix.ImgData_GPS     = NULL;
-    free(ix.ImgData_Save);    ix.ImgData_Save    = NULL;
-    free(ix.ImgData_Dark);    ix.ImgData_Dark    = NULL;
-    free(ix.ImgData_CalSave); ix.ImgData_CalSave = NULL;
-    free(ix.ImgData_FB);      ix.ImgData_FB      = NULL;
 }
 
 //根据相机初始参数设置界面中控件是否可用     相机打开成功后，设置界面初值
@@ -2155,7 +2362,7 @@ bool EZCAP::getParamsFromCamera()
 
     //20200303lyl FPGAVersion
     ret = libqhyccd->GetQHYCCDFPGAVersion(camhandle, 0, buf);
-    if(ret == QHYCCD_ERROR)
+    if(ret != QHYCCD_SUCCESS)
     {
         ix.FPGAVer= "-";
         DBGOPT_WARNING("GetQHYCCDFPGAVersion() index 0 Failed!");
@@ -2934,8 +3141,42 @@ bool EZCAP::getParamsFromCamera()
         return false;
     }
 
-    // 释放上一次连接申请的缓冲区
-    freeImageBuffers();
+    if(ix.ImgData)
+    {
+        guardFree(ix.ImgData);
+        ix.ImgData = NULL;
+    }
+    if(ix.ImgData_Last)
+    {
+        guardFree(ix.ImgData_Last);
+        ix.ImgData_Last = NULL;
+    }
+    if(ix.ImgData_GPS)
+    {
+        guardFree(ix.ImgData_GPS);
+        ix.ImgData_GPS = NULL;
+    }
+    if(ix.ImgData_FB)
+    {
+        guardFree(ix.ImgData_FB);
+        ix.ImgData_FB = NULL;
+    }
+    if(ix.ImgData_Save)
+    {
+        guardFree(ix.ImgData_Save);
+        ix.ImgData_Save = NULL;
+    }
+    if(ix.ImgData_Dark)
+    {
+        guardFree(ix.ImgData_Dark);
+        ix.ImgData_Dark = NULL;
+    }
+
+    if(ix.ImgData_CalSave)
+    {
+        guardFree(ix.ImgData_CalSave);
+        ix.ImgData_CalSave = NULL;
+    }
 
     QList<QScreen *> listScreen =  QGuiApplication::screens();  //多显示器
     for(int i = 0; i < listScreen.count(); i ++)
@@ -2944,39 +3185,13 @@ bool EZCAP::getParamsFromCamera()
         if(rectScreen.width()  > ix.maxScreenW) ix.maxScreenW = rectScreen.width();
         if(rectScreen.height() > ix.maxScreenH) ix.maxScreenH = rectScreen.height();
     }
-
-    // 临时方案：与原 new[] 的字节数保持一致，改用 malloc/free。
-    // 所有尺寸先用 size_t 计算，避免 32 位无符号乘法溢出。
-    const size_t imagePixels = static_cast<size_t>(ix.ImageW_Max) * static_cast<size_t>(ix.ImageH_Max);
-    const size_t imageBytes  = imagePixels * 2 * 3;               // 16bit * 3 channels
-    const size_t savePixels  = ((static_cast<size_t>(ix.ImageW_Max) + 3) / 4 * 4)
-                               * static_cast<size_t>(ix.ImageH_Max);
-    const size_t saveBytes   = savePixels * 3;               // Save/Dark 的字节数
-    const size_t calCount    = savePixels * 3;               // CalSave/FB 的元素个数，与原 new[] 一致
-
-    DBGOPT_INFO("image buffers: imageBytes = %llu, saveBytes = %llu, calCount = %llu",
-                static_cast<unsigned long long>(imageBytes),
-                static_cast<unsigned long long>(saveBytes),
-                static_cast<unsigned long long>(calCount));
-
-    ix.ImgData         = static_cast<unsigned char *>(malloc(imageBytes));
-    ix.ImgData_Last    = static_cast<unsigned char *>(malloc(imageBytes));
-    ix.ImgData_GPS     = static_cast<unsigned char *>(malloc(1024));
-    ix.ImgData_Save    = static_cast<unsigned char *>(malloc(saveBytes));
-    ix.ImgData_Dark    = static_cast<unsigned char *>(malloc(saveBytes));
-    ix.ImgData_CalSave = static_cast<uint32_t *>(malloc(calCount * sizeof(uint32_t)));
-    ix.ImgData_FB      = static_cast<uint16_t *>(malloc(calCount * sizeof(uint16_t)));
-
-    if(!ix.ImgData || !ix.ImgData_Last || !ix.ImgData_GPS || !ix.ImgData_Save ||
-       !ix.ImgData_Dark || !ix.ImgData_CalSave || !ix.ImgData_FB)
-    {
-        freeImageBuffers();
-        // 注意：两个调用点目前没有检查本函数的返回值，这里先给出提示并返回 false，
-        // 后续应让调用方在失败时关闭相机/停止线程，避免继续使用空缓冲区。
-        QMessageBox::critical(this, tr("Warning"),
-                              tr("Not enough memory for image buffers!"), QMessageBox::Ok);
-        return false;
-    }
+    ix.ImgData         = (unsigned char *)guardAlloc((size_t)ix.ImageW_Max * ix.ImageH_Max * 2 * 3);//分配内存
+    ix.ImgData_Last    = (unsigned char *)guardAlloc((size_t)ix.ImageW_Max * ix.ImageH_Max * 2 * 3);//分配内存 4:0.25X 3:channels=3
+    ix.ImgData_GPS     = (unsigned char *)guardAlloc(1024);
+    ix.ImgData_Save    = (unsigned char *)guardAlloc((size_t)((ix.ImageW_Max+3)/4*4) * ix.ImageH_Max * 3);
+    ix.ImgData_Dark    = (unsigned char *)guardAlloc((size_t)((ix.ImageW_Max+3)/4*4) * ix.ImageH_Max * 3);
+    ix.ImgData_CalSave = (uint32_t *)guardAlloc(sizeof(uint32_t) * (size_t)((ix.ImageW_Max+3)/4*4) * ix.ImageH_Max * 3);
+    ix.ImgData_FB      = (uint16_t *)guardAlloc(sizeof(uint16_t) * (size_t)((ix.ImageW_Max+3)/4*4) * ix.ImageH_Max * 3);
 
     if(qImg_show)
     {
@@ -2989,6 +3204,18 @@ bool EZCAP::getParamsFromCamera()
 
 void EZCAP::camera_connected()
 {
+    {
+        const QSignalBlocker blocker(managerMenu->ui->cBox_autoStretchList);
+        auto *modes = managerMenu->ui->cBox_autoStretchList;
+        const int index = modes->findData(ix.autoStretchMode);
+        modes->setCurrentIndex(index >= 0 ? index : ix.autoStretchMode);
+    }
+    if(ix.camStreamMode == 1)
+    {
+        ix.showLabelW = ui->label_ImgShow->width();
+        ix.showLabelH = ui->label_ImgShow->height();
+        publishLiveViewport();
+    }
     updateWindowsTitle();
     if(cameraChooser->isVisible())
         cameraChooser->close();
@@ -3004,6 +3231,7 @@ void EZCAP::camera_connected()
     statusLabel_FPGATemp->clear();
     statusLabel_FPGATemp->setVisible(ix.FPGATemp_Fun);
 
+    emit cameraVersionAvailable();
     if(ix.Cooler_Fun)
     {
         threadTempControl->start();
@@ -3012,6 +3240,7 @@ void EZCAP::camera_connected()
 
 void EZCAP::camera_disconnected()
 {
+    clearFrameHistogram();
     resetFrameCount();
 
     ix.FPGATemp_Fun = false;
@@ -3119,9 +3348,10 @@ void EZCAP::displayLiveImage()
 /*********************************************************************************/
 void EZCAP::saveVideo()
 {
-    if(managerMenu->ui->btnStartSaveCap->text() == "Start Capture")
+    if(!managerMenu->ui->btnStartSaveCap->property("capturing").toBool())
     {
-        managerMenu->ui->btnStartSaveCap->setText("Stop Capture");
+        managerMenu->ui->btnStartSaveCap->setText(QCoreApplication::translate("ManagementMenu", "Stop Capture"));
+        managerMenu->ui->btnStartSaveCap->setProperty("capturing", true);
 
         if(ix.video.isOpened())
         {
@@ -3184,7 +3414,8 @@ void EZCAP::saveVideo()
         ix.saveFlag = false;
         ix.video.release();
 
-        managerMenu->ui->btnStartSaveCap->setText("Start Capture");
+        managerMenu->ui->btnStartSaveCap->setText(QCoreApplication::translate("ManagementMenu", "Start Capture"));
+        managerMenu->ui->btnStartSaveCap->setProperty("capturing", false);
         managerMenu->ui->btnSnapShot->setEnabled(true);
         managerMenu->ui->comBoxSnapshotFormat->setEnabled(true);
         managerMenu->ui->comBoxCapFormat->setEnabled(true);
@@ -3222,6 +3453,28 @@ void EZCAP::saveImage2Video()
 
 void EZCAP::saveSnapShot()
 {
+    //实时线程没在跑（单帧预览 / 单帧采集模式）：没有线程会发 gotSaveData，
+    //直接保存当前最后一帧，否则按钮会一直停留在禁用状态且不保存图像
+    if(liveCap == NULL || !liveCap->isRunning())
+    {
+        if(ix.ImgData_Last == NULL || ix.FrameW_Last == 0 || ix.FrameH_Last == 0)
+        {
+            qCritical("saveSnapShot: no frame available yet");
+            return;
+        }
+
+        const size_t bytes = (size_t)ix.FrameW_Last * ix.FrameH_Last *
+                             ix.FrameC_Last * (ix.FrameB_Last / 8);
+        memcpy(ix.ImgData_Save, ix.ImgData_Last, bytes);
+        ix.FrameW_Save = ix.FrameW_Last;
+        ix.FrameH_Save = ix.FrameH_Last;
+        ix.FrameB_Save = ix.FrameB_Last;
+        ix.FrameC_Save = ix.FrameC_Last;
+
+        saveSnapShot2Image();
+        return;
+    }
+
     disconnect(threadProcessImage, SIGNAL(gotSaveData()), this, SLOT(saveImage2Video()));
     disconnect(threadProcessImage, SIGNAL(gotSaveData()), this, SLOT(saveCal2Image()));
     connect(   threadProcessImage, SIGNAL(gotSaveData()), this, SLOT(saveSnapShot2Image()));
@@ -3332,36 +3585,33 @@ void EZCAP::saveCal()
     connect(   threadProcessImage, SIGNAL(gotSaveData()), this, SLOT(saveCal2Image()));
 }
 
+void EZCAP::publishLiveViewport()
+{
+    LiveImageViewport viewport;
+    viewport.mode = ix.zoomMode;
+    viewport.scale = ix.scaleFactor;
+    viewport.x = ix.showLabelX;
+    viewport.y = ix.showLabelY;
+    viewport.width = ix.showLabelW;
+    viewport.height = ix.showLabelH;
+    threadProcessImage->setViewport(viewport);
+}
+
 void EZCAP::adjustScrollBar(uint32_t w, uint32_t h)
 {
-//    if(ix.camStreamMode == 0) return;
-
-    if((double)w/*ix.RoiW_Last*/ * ix.scaleFactor <= ix.showLabelW || ix.zoomMode == Zoom_FitWindow || ix.zoomMode == Zoom_FillWindow)
-    {
-        ui->horizontalScrollBar_ImgShow->setMinimum(0);
-        ui->horizontalScrollBar_ImgShow->setMaximum(0);
-        ui->horizontalScrollBar_ImgShow->setVisible(false);
-    }
-    else
-    {
-        ui->horizontalScrollBar_ImgShow->setMaximum((double)w/*ix.RoiW_Last*/ * ix.scaleFactor - ix.showLabelW);
-        ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-        ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-        ui->horizontalScrollBar_ImgShow->setVisible(true);
-    }
-    if((double)h/*ix.RoiH_Last*/ * ix.scaleFactor <= ix.showLabelH || ix.zoomMode == Zoom_FitWindow || ix.zoomMode == Zoom_FillWindow)
-    {
-        ui->verticalScrollBar_ImgShow->setMinimum(0);
-        ui->verticalScrollBar_ImgShow->setMaximum(0);
-        ui->verticalScrollBar_ImgShow->setVisible(false);
-    }
-    else
-    {
-        ui->verticalScrollBar_ImgShow->setMaximum((double)h/*ix.RoiH_Last*/ * ix.scaleFactor - ix.showLabelH);
-        ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-        ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-        ui->verticalScrollBar_ImgShow->setVisible(true);
-    }
+    const auto adjust = [&](QScrollBar *bar, uint32_t pixels, int extent, uint32_t &offset) {
+        const int maximum = ix.zoomMode == Zoom_SpecifyScaling
+                          ? qMax(0, qRound(pixels * ix.scaleFactor) - extent) : 0;
+        const int position = qBound(0, int(offset), maximum);
+        bar->setRange(0, maximum);
+        bar->setPageStep(extent);
+        bar->setValue(position);
+        bar->setVisible(maximum > 0);
+        offset = bar->value();
+    };
+    adjust(ui->horizontalScrollBar_ImgShow, w, ix.showLabelW, ix.showLabelX);
+    adjust(ui->verticalScrollBar_ImgShow, h, ix.showLabelH, ix.showLabelY);
+    updateScreenViewBox();
 }
 
 void EZCAP::saveCal2Image()
@@ -3436,7 +3686,7 @@ void EZCAP::saveCal2Image()
 /*******************************************************************/
 void EZCAP::openVideo()
 {
-    if(mainMenuBar->actOpenVideo->text() == "Open Video")
+    if(!mainMenuBar->actOpenVideo->property("videoOpen").toBool())
     {
         QString filePath, loadPath = QApplication::applicationDirPath();
         QDir dir(loadPath + "/Video");
@@ -3459,19 +3709,21 @@ void EZCAP::openVideo()
 
         ix.canClose = false;
         ix.canReadVideo = true;
+        videoFrameSize = QSize();
         videoShowThread->fileName = filePath;
         connect(videoShowThread, SIGNAL(gotVideoFrame()), this, SLOT(displayVideoImage()));
         connect(videoShowThread, SIGNAL(finished()), videoShowThread, SLOT(deleteLater()));
         videoShowThread->start();
 
-        mainMenuBar->actOpenVideo->setText("Close Video");
+        mainMenuBar->actOpenVideo->setText(QCoreApplication::translate("MainMenu", "Close Video"));
+        mainMenuBar->actOpenVideo->setProperty("videoOpen", true);
         mainMenuBar->menuCamera->setEnabled(false);
         mainMenuBar->menuImageProcess->setEnabled(false);
         mainMenuBar->menuCameraSetup->setEnabled(false);
-        mainMenuBar->menuTools->setEnabled(false);
+        mainMenuBar->setCameraToolsEnabled(false);
         mainMenuBar->menuZoom->setEnabled(true);
     }
-    else if(mainMenuBar->actOpenVideo->text() == "Close Video")
+    else if(mainMenuBar->actOpenVideo->property("videoOpen").toBool())
     {
         if(videoShowThread->isRunning())
         {
@@ -3480,11 +3732,12 @@ void EZCAP::openVideo()
             videoShowThread = new VideoShowThread();
         }
 
-        mainMenuBar->actOpenVideo->setText("Open Video");
+        mainMenuBar->actOpenVideo->setText(QCoreApplication::translate("MainMenu", "Open Video"));
+        mainMenuBar->actOpenVideo->setProperty("videoOpen", false);
         mainMenuBar->menuCamera->setEnabled(true);
         mainMenuBar->menuImageProcess->setEnabled(true);
         mainMenuBar->menuCameraSetup->setEnabled(true);
-        mainMenuBar->menuTools->setEnabled(true);
+        mainMenuBar->setCameraToolsEnabled(true);
         mainMenuBar->menuZoom->setEnabled(false);
     }
     else
@@ -3526,16 +3779,30 @@ void EZCAP::displayVideoImage()
 
     if(qImg_video)
     {
+        videoFrameSize = QSize(ix.videoImage.cols, ix.videoImage.rows);
         if(ix.zoomMode == Zoom_FitWindow || ix.zoomMode == Zoom_FillWindow)
         {
             scrollArea_ImgShow->setWidgetResizable(true);
-            ui->label_ImgShow->setPixmap(QPixmap::fromImage(*qImg_video));
+            auto pixmap = QPixmap::fromImage(*qImg_video);
+            if(ix.zoomMode == Zoom_FitWindow)
+            {
+                const QSize size = ui->label_ImgShow->size();
+                QPixmap fitted(size);
+                fitted.fill(QColor(100, 100, 115));
+                QPainter painter(&fitted);
+                const auto scaled = pixmap.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                painter.drawPixmap(0, 0, scaled);
+                painter.end();
+                pixmap = fitted;
+            }
+            ui->label_ImgShow->setPixmap(pixmap);
         }
         else
         {
             scrollArea_ImgShow->setWidgetResizable(false);
             ui->label_ImgShow->setPixmap(QPixmap::fromImage(*qImg_video));
-            ui->label_ImgShow->resize(ix.videoImage.cols*ix.scaleFactor, ix.videoImage.rows*ix.scaleFactor);
+            ui->label_ImgShow->resize(qMax(1, qRound(ix.videoImage.cols * ix.scaleFactor)),
+                                      qMax(1, qRound(ix.videoImage.rows * ix.scaleFactor)));
         }
     }
 
@@ -3563,13 +3830,22 @@ void EZCAP::languageChanged()
         isLoaded = translator->load(":/language/lan_zh_cn.qm");
     else if(ix.lang.compare("JP") == 0)
         isLoaded = translator->load(":/language/lan_ja_jp.qm");
+    else if(ix.lang.compare("FR") == 0)
+        isLoaded = translator->load(":/language/lan_fr_fr.qm");
+    else if(ix.lang.compare("ES") == 0)
+        isLoaded = translator->load(":/language/lan_es_es.qm");
+    else if(ix.lang.compare("RU") == 0)
+        isLoaded = translator->load(":/language/lan_ru_ru.qm");
+    else if(ix.lang.compare("DE") == 0)
+        isLoaded = translator->load(":/language/lan_de_de.qm");
     else
         isLoaded = translator->load(":/language/lan_en_us.qm");
 
     if(isLoaded)
     {
         qApp->installTranslator(translator);
-        ui->retranslateUi(this);
+        /*不用 ui->retranslateUi(this)：它会连窗口标题一起重置，标题栏里的相机信息会闪一下再回来*/
+        retranslateMainWindow();
         emit changeLanguage();//emit the signal to retranslate the ui of each dialog
     }
     else
@@ -3583,6 +3859,8 @@ void EZCAP::changeToEnglish()
     ix.lang = "EN";
     iniFileParams.lang = "EN";
 
+    //先写盘再装翻译（同 changeToChinese）
+    saveParamToIni("SoftSetting", "Language", ix.lang);
     languageChanged();
 }
 
@@ -3591,6 +3869,9 @@ void EZCAP::changeToChinese()
     ix.lang = "CN";
     iniFileParams.lang = "CN";
 
+    //先写盘再装翻译：languageChanged() 会发出 changeLanguage 信号，
+    //间接触发的 loadParasFromIni() 会重新读 ini，先写才能读回新值
+    saveParamToIni("SoftSetting", "Language", ix.lang);
     languageChanged();
 }
 
@@ -3599,6 +3880,44 @@ void EZCAP::changeToJapanese()
     ix.lang = "JP";
     iniFileParams.lang = "JP";
 
+    //先写盘再装翻译（同 changeToChinese）
+    saveParamToIni("SoftSetting", "Language", ix.lang);
+    languageChanged();
+}
+
+void EZCAP::changeToFrench()
+{
+    ix.lang = "FR";
+    iniFileParams.lang = "FR";
+
+    saveParamToIni("SoftSetting", "Language", ix.lang);
+    languageChanged();
+}
+
+void EZCAP::changeToSpanish()
+{
+    ix.lang = "ES";
+    iniFileParams.lang = "ES";
+
+    saveParamToIni("SoftSetting", "Language", ix.lang);
+    languageChanged();
+}
+
+void EZCAP::changeToRussian()
+{
+    ix.lang = "RU";
+    iniFileParams.lang = "RU";
+
+    saveParamToIni("SoftSetting", "Language", ix.lang);
+    languageChanged();
+}
+
+void EZCAP::changeToGerman()
+{
+    ix.lang = "DE";
+    iniFileParams.lang = "DE";
+
+    saveParamToIni("SoftSetting", "Language", ix.lang);
     languageChanged();
 }
 
@@ -3693,6 +4012,8 @@ void EZCAP::saveParasAsIni()
     iniWrite->setValue("OverScanCalibrate",  ix.CalibrateOverscan);
     iniWrite->setValue("CalConstant",        ix.calConstant);
     iniWrite->setValue("SaveTHPFile",        ix.saveTHPFile);
+    if(mainMenuBar && mainMenuBar->actPixelMagnifier)
+        iniWrite->setValue("PixelMagnifier", mainMenuBar->actPixelMagnifier->isChecked());
     iniWrite->setValue("Preview_BPos",       Preview_BPOS);
     iniWrite->setValue("Preview_WPos",       Preview_WPOS);
     iniWrite->setValue("Focus_BPos",         Focus_BPOS);
@@ -3786,8 +4107,14 @@ bool EZCAP::loadParasFromIni()
         QSettings *iniRead = new QSettings(path_ezcap, QSettings::IniFormat);
 
         iniRead->beginGroup("SoftSetting");
-        ix.lang                  = iniRead->value("Language",               "EN").toString();
-        ix.autoStretchMode       = iniRead->value("AutoStretchMode",           0).toInt();
+        //注意：这里不读 Language。语言是界面偏好，只在启动时（构造函数）读一次，
+        //切换语言时由 changeToChinese()/changeToEnglish() 直接写盘。
+        //原来在这里读会在切语言时被反向覆盖：changeLanguage 信号 -> cameraChooser::resetUI()
+        //-> combo 文本变化 -> 本函数 -> ix.lang 被改回 ini 里的旧值。
+        const int stretchMode = iniRead->value("AutoStretchMode", StretchMode_NoiseFloor).toInt();
+        const bool legacyMode = stretchMode >= StretchMode_NoiseFloor && stretchMode <= StretchMode_OverScanX8;
+        ix.autoStretchMode = legacyMode || stretchMode == StretchMode_Percentile
+                           ? stretchMode : StretchMode_NoiseFloor;
         ix.IgnoreOverscan        = iniRead->value("IgnoreOverScanArea",    false).toBool();
         ix.CalibrateOverscan     = iniRead->value("OverScanCalibrate",     false).toBool();
         ix.calConstant           = iniRead->value("CalConstant",            1000).toInt();
@@ -4047,6 +4374,11 @@ void EZCAP::exitMainWindow()
  */
 void EZCAP::closeEvent( QCloseEvent * event )
 {
+    if(fpgaUpgradeThread)
+    {
+        event->ignore();
+        return;
+    }
     if(emmcOperationActive)
     {
         mgrMenu_pBtn_stop_clicked();
@@ -4145,7 +4477,9 @@ void EZCAP::closeEvent( QCloseEvent * event )
             OutputDebug("EZCAPWARNING | %s | %s | ReleaseQHYCCDResource() Failed!", __FILE__, __FUNCTION__);
         }
 
+        qCritical() << "EZCAP: closeEvent -> save settings, language =" << ix.lang;
         saveParasAsIni();//保存界面设置参数
+        qCritical() << "EZCAP: settings saved";
 
         //保存FitHeader列表信息
         QString path_csv = QApplication::applicationDirPath() + "/" + "FITHEADER.csv";
@@ -4184,6 +4518,8 @@ void EZCAP::showCameraChooser()
 
     //判断是单帧模式还是连续模式
     QAction *action = qobject_cast<QAction *>(sender());
+    if(fpgaUpgradeThread)
+        return;
     if(!ix.isConnected && (emmcOperationActive || emmcDisconnectPending))
     {
         statusLabel_msg->setText(tr("Waiting for previous eMMC operation..."));
@@ -4340,7 +4676,17 @@ void EZCAP::showCameraChooser()
     else
     {
         devList.clear();
+
+        //连接期间保持 ReadMode 窗口可见：连接流程结束（任何返回路径）时自动关闭
+        ReadMode *connectingDialog = NULL;
+        auto connectingDialogGuard = qScopeGuard([&connectingDialog]() {
+            if(connectingDialog != NULL)
+                connectingDialog->close();
+        });
+
+        qInfo("Camera reconnect scan begin");
         num = libqhyccd->ScanQHYCCD();
+        qInfo("Camera reconnect scan end: %u", unsigned(num));
         if(num >= 0)
         {
             for(int i = 0; i < num; i++)
@@ -4369,16 +4715,23 @@ void EZCAP::showCameraChooser()
 
         if(devList.count() > 0)
         {
-            if(devList.count() > 1)//test
+            QString mcpWanted = g_mcpRequestedCamId;
+            g_mcpRequestedCamId.clear();
+            if(!mcpWanted.isEmpty() && !devList.contains(mcpWanted))
+            {
+                OutputDebug("EZCAPWARNING | %s | %s | MCP requested camera not found: %s", __FILE__, __FUNCTION__, qPrintable(mcpWanted));
+                mcpWanted.clear();
+            }
+            if(devList.count() > 1 && mcpWanted.isEmpty())//test
             {
                 cameraChooser->ui->coBox_cameraChooser->clear();
                 cameraChooser->ui->coBox_cameraChooser->addItems(devList);
                 cameraChooser->setWindowModality(Qt::ApplicationModal);//设置父窗口不可控
-                cameraChooser->show();//show cameraChooser window//cameraChooser->ui->coBox_cameraChooser->focus
+                cameraChooser->show();//show cameraChooser window
             }
             else
             {
-                ix.CamID        = devList.at(0);
+                ix.CamID        = mcpWanted.isEmpty() ? devList.at(0) : mcpWanted;
                 ix.CamModel     = ix.CamID.left(ix.CamID.lastIndexOf('-'));
 
                 //根据相机ID获得的相机型号，查看之前连接的相机记录里是否有相同型号，如果有则使用之前保留的参数，若没有则使用SDK默认参数进行设置
@@ -4392,23 +4745,42 @@ void EZCAP::showCameraChooser()
                 memset(camid, '\0', 64);
                 memcpy(camid, pstr.data(), pstr.size());
 
-                camhandle = libqhyccd->OpenQHYCCD(camid);
+                //打开相机也可能耗时较长（USB 枚举、固件握手）：放到工作线程执行，
+                //主窗口保持响应，不会出现"未响应"。
+                qInfo("Camera reconnect open begin");
+                QApplication::setOverrideCursor(Qt::WaitCursor);
+                camhandle = runSdkCallKeepingUiAlive([&]() {
+                    return libqhyccd->OpenQHYCCD(camid);
+                });
+                QApplication::restoreOverrideCursor();
+                qInfo("Camera reconnect open end: %u", unsigned((camhandle != nullptr)));
                 if(camhandle != NULL)
                 {
+                    if(!qhyCanInitializeCamera(camhandle, ix.CamID))
+                    {
+                        qWarning("Camera reconnect deferred before initialization");
+                        libqhyccd->CloseQHYCCD(camhandle);
+                        camhandle = NULL;
+                        ix.isConnected = false;
+                        QMessageBox::warning(this, tr("Camera unavailable"), tr("Camera is exposing or saving, or USB status is unavailable. Please wait and reconnect."), QMessageBox::Ok);
+                        return;
+                    }
                     //20200220 lyl Add ReadMode Dialog
                     ix.ReadMode_Num = 0;
                     ix.ReadMode_List.clear();//清空列表
 
                     if(libqhyccd->GetQHYCCDNumberOfReadModes)
                     {
-                        ret = libqhyccd->GetQHYCCDNumberOfReadModes(camhandle,&ix.ReadMode_Num);
+                        ret = runSdkCallKeepingUiAlive([&]() {
+                            return libqhyccd->GetQHYCCDNumberOfReadModes(camhandle, &ix.ReadMode_Num);
+                        });
 
                         if(iniFileParams.testGuider)
                         {
                             for (int guidCount = 0; guidCount <= 11; ++guidCount)
                             {
                                 libqhyccd->ControlQHYCCDGuide(camhandle, guidCount%4, 250);
-                                QThread::msleep(200);
+                                pumpUiEvents(200);
                             }
                         }
 
@@ -4444,8 +4816,24 @@ void EZCAP::showCameraChooser()
                                 readMode->ui->comboBox_readmode->setCurrentIndex(ix.ReadMode);
                                 readMode->ui->comboBox_readmode->blockSignals(false);
                                 readMode->setWindowModality(Qt::ApplicationModal);//设置父窗口不可控
-                                readMode->exec();
-                                if(!canConnect) return;
+
+                                //OK 只表示"开始连接"：对话框保持显示并切到忙碌状态，
+                                //等连接流程走完（见 connectingDialogGuard）再关闭；
+                                //Cancel 则中止连接，什么都不做。
+                                QEventLoop waitLoop;
+                                connect(readMode, SIGNAL(connectRequested()), &waitLoop, SLOT(quit()));
+                                connect(readMode, SIGNAL(cancelRequested()),  &waitLoop, SLOT(quit()));
+                                readMode->show();
+                                waitLoop.exec();
+
+                                if(!canConnect)
+                                {
+                                    //Cancel：关闭窗口，不做任何连接操作
+                                    readMode->close();
+                                    return;
+                                }
+
+                                connectingDialog = readMode;
                             }
                             else
                             {
@@ -4466,7 +4854,11 @@ void EZCAP::showCameraChooser()
                         OutputDebug("EZCAPWARNING | %s | %s | GetQHYCCDNumberOfReadMode() Has No This Function!", __FILE__, __FUNCTION__);
                     }
 
-                    ret = libqhyccd->SetQHYCCDReadMode(camhandle, ix.ReadMode);
+                    qInfo("Camera reconnect read_mode begin");
+                    ret = runSdkCallKeepingUiAlive([&]() {
+                        return libqhyccd->SetQHYCCDReadMode(camhandle, ix.ReadMode);
+                    });
+                    qInfo("Camera reconnect read_mode end: %u", unsigned(ret));
                     if(ret != QHYCCD_SUCCESS)
                     {
                         OutputDebug("EZCAPWARNING | %s | %s | SetQHYCCDReadMode() Failed!", __FILE__, __FUNCTION__);
@@ -4476,7 +4868,11 @@ void EZCAP::showCameraChooser()
                         ix.ReadMode_Last = ix.ReadMode;
                     }
 
-                    ret = libqhyccd->SetQHYCCDStreamMode(camhandle, ix.camStreamMode);
+                    qInfo("Camera reconnect stream_mode begin");
+                    ret = runSdkCallKeepingUiAlive([&]() {
+                        return libqhyccd->SetQHYCCDStreamMode(camhandle, ix.camStreamMode);
+                    });
+                    qInfo("Camera reconnect stream_mode end: %u", unsigned(ret));
                     if(ret != QHYCCD_SUCCESS)
                     {
                         OutputDebug("EZCAPWARNING | %s | %s | SetQHYCCDStreamMode() Failed! | StreamMode = %d", __FILE__, __FUNCTION__, ix.camStreamMode);
@@ -4486,11 +4882,19 @@ void EZCAP::showCameraChooser()
                         ix.lastCamStreamMode = ix.camStreamMode;
                     }
 
-                    ret = libqhyccd->InitQHYCCD(camhandle);
-                    if(ret != QHYCCD_SUCCESS)
+                    qInfo("Camera reconnect initialize begin");
+                    ret = runSdkCallKeepingUiAlive([&]() {
+                        return libqhyccd->InitQHYCCD(camhandle);
+                    });
+                    qInfo("Camera reconnect initialize end: %u", unsigned(ret));
+                    if(ret != QHYCCD_SUCCESS || !qhyCanInitializeCamera(camhandle, ix.CamID))
                     {
-                        OutputDebug("EZCAPWARNING | %s | %s | InitQHYCCD() Failed!", __FILE__, __FUNCTION__);
+                        qWarning("Camera reconnect initialization or status check failed");
+                        libqhyccd->CloseQHYCCD(camhandle);
+                        camhandle = NULL;
+                        ix.isConnected = false;
                         QMessageBox::critical(this,tr("Error"),tr("Camera initialization failed!"),QMessageBox::Ok);
+                        return;
                     }
 
                     ix.isConnected = true;
@@ -4545,6 +4949,17 @@ void EZCAP::showCameraChooser()
                 ix.OSDList.append("GPS Data");
                 favorite_dialog->ui->comboBox_OSD->clear();
                 favorite_dialog->ui->comboBox_OSD->addItems(ix.OSDList);
+
+                //重连前先停掉上一次会话可能残留的采集线程与刷新定时器，
+                //否则它们会继续访问即将被重建的图像缓冲，导致模式切换后崩溃
+                if(liveCap && liveCap->isRunning())
+                    liveCap->closeThread();
+                if(threadProcessImage->isRunning())
+                    threadProcessImage->stop();
+                if(updateImgTimer->isActive())
+                    updateImgTimer->stop();
+                if(updateFrameTimer->isActive())
+                    updateFrameTimer->stop();
 
                 this->getParamsFromCamera();//设置界面控件初始状态
 
@@ -4630,7 +5045,7 @@ void EZCAP::showCameraChooser()
                         if(restoreOk)
                         {
                             libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
-                            QThread::msleep(300);
+                            pumpUiEvents(300);
                         }
                     }
                     else
@@ -4659,9 +5074,10 @@ void EZCAP::showCameraChooser()
                     else
                     {
                         OutputDebug("EZCAPWARNING | %s | %s | Start Live Capture Thread", __FILE__, __FUNCTION__);
-                        connect(liveCap, SIGNAL(gotFPSData()), this, SLOT(showFPS()));
-                        liveCap->start();
-                        threadProcessImage->start();
+                        if(!liveCap->isRunning())
+                            liveCap->start();
+                        if(!threadProcessImage->isRunning())
+                            threadProcessImage->start();
                         updateImgTimer->start(30);
                         updateFrameTimer->start(300);
                     }
@@ -4813,19 +5229,19 @@ void EZCAP::showPHDLink()
 
 void EZCAP::showCaptureDarkFrameTool()
 {
-    QMessageBox::information(this,tr("Note"),tr("Dark frame required,Please cover the camera OR Chose the right filter wheel hole!"),QMessageBox::Ok);
-
-    if(ix.camStreamMode == 0)
+    //单帧与连续模式统一使用 darkFrameTool 拍摄校正帧
+    if(darkFrameTool_dialog != NULL)
         darkFrameTool_dialog->show();
-    else if(ix.camStreamMode == 1)
-        frameToolCapCal_dialog->show();
     else
-        OutputDebug("EZCAPERROR | %s | %s | camStreamMode Value Error!", __FILE__, __FUNCTION__);
+        OutputDebug("EZCAPERROR | %s | %s | darkFrameTool_dialog is null!", __FILE__, __FUNCTION__);
 }
 
 void EZCAP::darkFrameCalibration()
 {
     frameToolCal_dialog->show();
+
+    //按实际启用状态刷新 Tools 菜单的勾选
+    frameToolCal_dialog->updateMenuState();
 }
 
 void EZCAP::showToolCorrectCenter()
@@ -4929,7 +5345,7 @@ void EZCAP::ignoreOverScanAreaClicked(bool checked)
             viewBoxCX = managerMenu->ui->img_screenView->width() - viewBoxW / 2 - 1;
         if(viewBoxCY > (managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1))
             viewBoxCY = managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1;
-        displayScreenViewImage(viewBoxCX, viewBoxCY, viewBoxW, viewBoxH);
+        displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
     }
 }
 
@@ -4979,6 +5395,123 @@ void EZCAP::enableSaveTHPFile(bool checked)
 /**
  * @brief EZCAP::saveAsFIT
  */
+/**
+ * @brief EZCAP::savePlannerImage  按指定格式保存一张计划任务图像
+ * @param fileName 目标文件名（含扩展名）
+ * @param format   0 FIT / 1 TIF / 2 PNG / 3 RAW
+ * @param data     像素数据，通常传 ix.ImgData
+ * @return 保存成功返回 true
+ */
+bool EZCAP::savePlannerImage(const QString &fileName, int format, const unsigned char *data)
+{
+    if(data == NULL || fileName.isEmpty())
+        return false;
+
+    if(format == 0)//FIT 用现有的 FIT 写出函数
+        return fitHeader_dialog->FITWrite(fileName, (unsigned char *)data);
+
+    const int width  = (int)ix.FrameW;
+    const int height = (int)ix.FrameH;
+    if(width <= 0 || height <= 0)
+        return false;
+
+    //按数据位数选择 Mat 类型，16 位不做截断
+    int type = CV_16UC1;
+    if     (ix.FrameB == 8  && ix.FrameC == 1) type = CV_8UC1;
+    else if(ix.FrameB == 16 && ix.FrameC == 1) type = CV_16UC1;
+    else if(ix.FrameB == 8  && ix.FrameC == 3) type = CV_8UC3;
+    else if(ix.FrameB == 16 && ix.FrameC == 3) type = CV_16UC3;
+
+    //ix.ImgData 按 ImageW_Max*ImageH_Max*2*3 分配，越界的尺寸不能构造 Mat
+    const size_t allocBytes = (size_t)ix.ImageW_Max * (size_t)ix.ImageH_Max * 2 * 3;
+    const size_t copyBytes  = (size_t)width * (size_t)height * (size_t)CV_ELEM_SIZE(type);
+    if(copyBytes == 0 || copyBytes > allocBytes)
+        return false;
+
+    //与 FIT 保存保持一致：同名文件自动加序号，避免覆盖已有图像
+    QString outName = fileName;
+    int dupIndex = 2;
+    while(QFile::exists(outName))
+    {
+        const int dot = fileName.lastIndexOf('.');
+        if(dot > 0)
+            outName = fileName.left(dot) + "-" + QString::number(dupIndex) + fileName.mid(dot);
+        else
+            outName = fileName + "-" + QString::number(dupIndex);
+
+        dupIndex++;
+    }
+
+    //RAW：按原始像素写盘，不带任何文件头（与 File -> Save RAW 的字节布局完全一致）
+    if(format == 3)
+    {
+        //单帧 8 位数据在缓冲区里是“值放高字节”的扩展形式，写盘前必须压回紧凑 8 位
+        const bool expanded8Bit = (ix.FrameB == 8 && ix.camStreamMode == 0);
+
+        if(!writeRawImage(outName, data, (uint32_t)width, (uint32_t)height,
+                          ix.FrameB, ix.FrameC, expanded8Bit))
+        {
+            qCritical() << "savePlannerImage(RAW) failed:" << outName
+                        << width << height << "bits" << (int)ix.FrameB
+                        << "ch" << (int)ix.FrameC;
+            return false;
+        }
+
+        return true;
+    }
+
+    Mat matImg(height, width, type);
+    memcpy(matImg.data, data, copyBytes);
+
+    std::vector<int> compression_params;
+    if(format == 1)
+    {
+        compression_params.push_back(IMWRITE_TIFF_COMPRESSION);
+        compression_params.push_back(1);//TIFF 不压缩
+    }
+    else
+    {
+        compression_params.push_back(IMWRITE_PNG_COMPRESSION);
+        compression_params.push_back(0);
+    }
+
+#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
+    QByteArray encodedString = QStringEncoder("GB18030")(outName);
+#else
+    QTextCodec *codec = QTextCodec::codecForName("GB18030");
+    QByteArray encodedString = codec ? codec->fromUnicode(outName) : outName.toLocal8Bit();
+#endif
+    if(encodedString.isEmpty())
+        encodedString = outName.toLocal8Bit();
+
+    bool saved = false;
+    try
+    {
+        saved = imwrite(encodedString.constData(), matImg, compression_params);
+    }
+    catch(const cv::Exception &e)
+    {
+        qCritical() << "savePlannerImage cv exception:" << e.what()
+                    << outName << width << height << type;
+        saved = false;
+    }
+    catch(...)
+    {
+        qCritical() << "savePlannerImage unknown exception:" << outName
+                    << width << height << type;
+        saved = false;
+    }
+
+    if(!saved)
+    {
+        qCritical() << "savePlannerImage failed:" << outName
+                    << width << height << "type" << type
+                    << "bytes" << (qulonglong)copyBytes;
+    }
+
+    return saved;
+}
+
 void EZCAP::saveAsFIT()
 {
     QString savePath = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + "/EZCAP Captures";
@@ -5309,7 +5842,7 @@ void EZCAP::saveAsPNG()
         tr("Image Files(*.png)"));
     if(filename.isEmpty())
     {
-        qCritical() << "saveAsTIF: fileName is empty,can not save";
+        qCritical() << "saveAsPNG: fileName is empty,can not save";
         return;
     }
     else
@@ -5317,52 +5850,66 @@ void EZCAP::saveAsPNG()
         QFileInfo fi(filename);
         lastSavedPath = fi.absolutePath(); //record the iamge saved path
 
-        int type = ix.FrameC_Save == 1 ? CV_8UC1 : CV_8UC3;
-        Mat matImgSave(Size(ix.FrameW_Save, ix.FrameH_Save), type);
-        if(ix.FrameB_Save == 16)
-            for (int i = 0; i < ix.FrameW_Save*ix.FrameH_Save*ix.FrameC_Save; i++)
-                matImgSave.data[i] = ix.ImgData_Save[2*i+1];
-        else
-            matImgSave.data = ix.ImgData_Save;
+        // 根据数据位数决定保存精度：8 位存 CV_8U，16 位存 CV_16U，
+        // 不再统一截断成 8 位（PNG 本身支持 16 位，选对 Mat 类型即可无损保存）
+        const int width  = (int)ix.FrameW_Save;
+        const int height = (int)ix.FrameH_Save;
+        int type = CV_16UC1;
+        if     (ix.FrameB_Save == 8  && ix.FrameC_Save == 1) type = CV_8UC1;
+        else if(ix.FrameB_Save == 16 && ix.FrameC_Save == 1) type = CV_16UC1;
+        else if(ix.FrameB_Save == 8  && ix.FrameC_Save == 3) type = CV_8UC3;
+        else if(ix.FrameB_Save == 16 && ix.FrameC_Save == 3) type = CV_16UC3;
+
+        const size_t allocBytes = (size_t)((ix.ImageW_Max + 3) / 4 * 4) * (size_t)ix.ImageH_Max * 3;
+        size_t copyBytes = (width > 0 && height > 0) ? (size_t)width * (size_t)height * (size_t)CV_ELEM_SIZE(type) : 0;
+        // Single-frame 16-bit images are copied as width*height*2 bytes. A 16-bit
+        // 3-channel view of that buffer reads past the allocation, so fall back
+        // to single channel instead of crashing.
+        if(ix.ImgData_Save == NULL || width <= 0 || height <= 0 || copyBytes == 0 || copyBytes > allocBytes)
+        {
+            type = (ix.FrameB_Save == 8) ? CV_8UC1 : CV_16UC1;
+            copyBytes = (width > 0 && height > 0) ? (size_t)width * (size_t)height * (size_t)CV_ELEM_SIZE(type) : 0;
+        }
+        if(ix.ImgData_Save == NULL || copyBytes == 0 || copyBytes > allocBytes)
+        {
+            QMessageBox::critical(this, tr("Warning"), tr("Save PNG failed."), QMessageBox::Ok);
+            return;
+        }
+
+        // Own the pixel buffer. Pointing Mat::data at ImgData_Save and then
+        // releasing makes OpenCV free memory it does not own; saveAsTIF had the
+        // same crash and was fixed the same way.
+        Mat matImgSave(height, width, type);
+        memcpy(matImgSave.data, ix.ImgData_Save, copyBytes);
 
         std::vector<int> compression_params;
         compression_params.push_back(IMWRITE_PNG_COMPRESSION);  //选择png
-        compression_params.push_back(0); //在这个填入你要的图片质量
-        if(ix.workMode == WorkMode_Preview)
-        {
-            //string holds the text converted to Unicode, 支持中文路径
+        compression_params.push_back(0); //0 = 不压缩
+
+        //支持中文路径
 #if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-            QByteArray encodedString = QStringEncoder("GB18030")(filename);
+        QByteArray encodedString = QStringEncoder("GB18030")(filename);
 #else
-            QTextCodec *codec = QTextCodec::codecForName("GB18030");
-            QByteArray encodedString = codec->fromUnicode(filename);
+        QTextCodec *codec = QTextCodec::codecForName("GB18030");
+        QByteArray encodedString = codec ? codec->fromUnicode(filename) : filename.toLocal8Bit();
 #endif
-            imwrite(encodedString.constData(), matImgSave, compression_params);
-        }
-        else if(ix.workMode == WorkMode_Focus)
+        if(encodedString.isEmpty())
+            encodedString = filename.toLocal8Bit();
+
+        bool saved = false;
+        try
         {
-            //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-            QByteArray encodedString = QStringEncoder("GB18030")(filename);
-#else
-            QTextCodec *codec = QTextCodec::codecForName("GB18030");
-            QByteArray encodedString = codec->fromUnicode(filename);
-#endif
-            imwrite(encodedString.constData(), matImgSave, compression_params);
+            saved = imwrite(encodedString.constData(), matImgSave, compression_params);
         }
-        else if(ix.workMode == WorkMode_Capture)
+        catch(const cv::Exception &)
         {
-            //string holds the text converted to Unicode, 支持中文路径
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-            QByteArray encodedString = QStringEncoder("GB18030")(filename);
-#else
-            QTextCodec *codec = QTextCodec::codecForName("GB18030");
-            QByteArray encodedString = codec->fromUnicode(filename);
-#endif
-            imwrite(encodedString.constData(), matImgSave, compression_params);
+            saved = false;
         }
-        matImgSave.release();
-        mainMenuBar->actOpenFolder->setEnabled(true);
+
+        if(saved)
+            mainMenuBar->actOpenFolder->setEnabled(true);
+        else
+            QMessageBox::critical(this, tr("Warning"), tr("Save PNG failed."), QMessageBox::Ok);
     }
 }
 
@@ -5453,332 +6000,119 @@ void EZCAP::scaleImage(double factor)
         displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
     }
 
-    viewBoxW = managerMenu->ui->img_screenView->width()  * scrollArea_ImgShow->width()  / ui->label_ImgShow->width();
-    viewBoxH = managerMenu->ui->img_screenView->height() * scrollArea_ImgShow->height() / ui->label_ImgShow->height();
-    viewBoxCX = managerMenu->ui->img_screenView->width()  * (double)ix.showLabelX / ui->label_ImgShow->width()  + viewBoxW / 2;
-    viewBoxCY = managerMenu->ui->img_screenView->height() * (double)ix.showLabelY / ui->label_ImgShow->height() + viewBoxH / 2;
+    updateScreenViewBox();
+}
 
-    if(viewBoxCX < viewBoxW / 2) viewBoxCX = viewBoxW / 2;
-    if(viewBoxCY < viewBoxH / 2) viewBoxCY = viewBoxH / 2;
-    if(viewBoxCX > (managerMenu->ui->img_screenView->width() - viewBoxW / 2 - 1))
-        viewBoxCX = managerMenu->ui->img_screenView->width() - viewBoxW / 2 - 1;
-    if(viewBoxCY > (managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1))
-        viewBoxCY = managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1;
-
+void EZCAP::updateScreenViewBox()
+{
+    if(ImgView.empty()) return;
+    if(ix.camStreamMode == 1) publishLiveViewport();
+    const int width = managerMenu->ui->img_screenView->width();
+    const int height = managerMenu->ui->img_screenView->height();
+    const QSize viewport = scrollArea_ImgShow->viewport()->size();
+    viewBoxW = width;
+    viewBoxH = height;
+    viewBoxCX = width / 2;
+    viewBoxCY = height / 2;
+    const QSize frame = ix.camStreamMode == 1 ? liveFrameSize : QSize(ix.FrameW_Last, ix.FrameH_Last);
+    if(width > 0 && height > 0 && ix.zoomMode == Zoom_SpecifyScaling && !frame.isEmpty())
+    {
+        const double scaledW = qMax(1, qRound(frame.width() * ix.scaleFactor));
+        const double scaledH = qMax(1, qRound(frame.height() * ix.scaleFactor));
+        viewBoxW = qBound(1, qRound(width * viewport.width() / scaledW), width);
+        viewBoxH = qBound(1, qRound(height * viewport.height() / scaledH), height);
+        viewBoxCX = qBound(viewBoxW / 2, qRound(width * ix.showLabelX / scaledW) + viewBoxW / 2,
+                           width - (viewBoxW + 1) / 2);
+        viewBoxCY = qBound(viewBoxH / 2, qRound(height * ix.showLabelY / scaledH) + viewBoxH / 2,
+                           height - (viewBoxH + 1) / 2);
+    }
     displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
 }
 
 void EZCAP::zoomFitWindow()
 {
-    if(ix.zoomMode != Zoom_FitWindow)
-    {
-        ix.zoomMode = Zoom_FitWindow;
-
-        scrollArea_ImgShow->setWidgetResizable(true);
-        if (ix.camStreamMode == 0)
-        {
-            displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
-            displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            ui->horizontalScrollBar_ImgShow->setMinimum(0);
-            ui->horizontalScrollBar_ImgShow->setMaximum(0);
-            ui->horizontalScrollBar_ImgShow->setVisible(false);
-            ui->verticalScrollBar_ImgShow->setMinimum(0);
-            ui->verticalScrollBar_ImgShow->setMaximum(0);
-            ui->verticalScrollBar_ImgShow->setVisible(false);
-        }
-    }
+    setWindowZoom(Zoom_FitWindow);
 }
 
-/**
- * @brief EZCAP::zoomFitWindow
- */
 void EZCAP::zoomFillWindow()
 {
-    if(ix.zoomMode != Zoom_FillWindow)
-    {
-        ix.zoomMode = Zoom_FillWindow;
+    setWindowZoom(Zoom_FillWindow);
+}
 
+void EZCAP::setWindowZoom(int mode)
+{
+    ix.zoomMode = mode;
+    if(mainMenuBar->actOpenVideo->property("videoOpen").toBool())
+    {
         scrollArea_ImgShow->setWidgetResizable(true);
-        if (ix.camStreamMode == 0)
-        {
-            displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
-            displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            ui->horizontalScrollBar_ImgShow->setMinimum(0);
-            ui->horizontalScrollBar_ImgShow->setMaximum(0);
-            ui->horizontalScrollBar_ImgShow->setVisible(false);
-            ui->verticalScrollBar_ImgShow->setMinimum(0);
-            ui->verticalScrollBar_ImgShow->setMaximum(0);
-            ui->verticalScrollBar_ImgShow->setVisible(false);
-        }
+        return; // The next AVI frame uses the new mode.
     }
+
+    if(ix.camStreamMode == 1)
+    {
+        scrollArea_ImgShow->setWidgetResizable(true);
+        adjustScrollBar(ix.FrameW_Last, ix.FrameH_Last);
+        ix.showLabelX = ix.showLabelY = 0;
+    }
+    else if(ix.workMode != WorkMode_Focus || ix.lastWorkMode != WorkMode_Focus)
+    {
+        scrollArea_ImgShow->setWidgetResizable(true);
+        displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+    }
+    updateScreenViewBox();
 }
 
-/**
- * @brief EZCAP::zoom0_25X
- */
-void EZCAP::zoom0_25X()
+void EZCAP::setFixedZoom(double factor)
 {
-    if(ix.scaleFactor != 0.25 || ix.zoomMode != Zoom_SpecifyScaling)
-    {
-        ix.scaleFactor = 0.25;
-        ix.zoomMode = Zoom_SpecifyScaling;
+    const bool video = mainMenuBar->actOpenVideo->property("videoOpen").toBool();
+    const bool live = !video && ix.camStreamMode == 1;
+    QSize frame = QSize(ix.FrameW_Last, ix.FrameH_Last);
+    if(video) frame = videoFrameSize;
+    else if(live) frame = liveFrameSize;
+    auto *horizontal = live ? ui->horizontalScrollBar_ImgShow : scrollArea_ImgShow->horizontalScrollBar();
+    auto *vertical = live ? ui->verticalScrollBar_ImgShow : scrollArea_ImgShow->verticalScrollBar();
+    const QSize viewport = scrollArea_ImgShow->viewport()->size();
+    const bool fixed = ix.zoomMode == Zoom_SpecifyScaling;
+    const double fitScale = frame.isEmpty() ? 1.0 : qMin(double(viewport.width()) / frame.width(),
+                                                          double(viewport.height()) / frame.height());
+    const auto center = [&](QScrollBar *bar, int extent, int pixels) {
+        if(ix.zoomMode == Zoom_FillWindow) return pixels / 2.0;
+        const double scale = fixed ? ix.scaleFactor : fitScale;
+        if(scale <= 0.0) return pixels / 2.0;
+        return qBound(0.0, (bar->value() + qMin(double(extent), pixels * scale) / 2) / scale,
+                      double(pixels));
+    };
+    const double centerX = center(horizontal, viewport.width(), frame.width());
+    const double centerY = center(vertical, viewport.height(), frame.height());
 
-        if (ix.camStreamMode == 0)
-        {
-            scaleImage(ix.scaleFactor);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            if((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW > 0)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-                ui->horizontalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setVisible(false);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH > 0)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-                ui->verticalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setVisible(false);
-            }
-        }
+    ix.zoomMode = Zoom_SpecifyScaling;
+    ix.scaleFactor = factor;
+    if(frame.isEmpty()) return;
+
+    if(live)
+        adjustScrollBar(frame.width(), frame.height());
+    else if(video)
+    {
+        scrollArea_ImgShow->setWidgetResizable(false);
+        ui->label_ImgShow->resize(qMax(1, qRound(frame.width() * factor)),
+                                  qMax(1, qRound(frame.height() * factor)));
     }
-}
-
-/**
- * @brief EZCAP::zoom0_5X
- */
-void EZCAP::zoom0_5X()
-{
-    if(ix.scaleFactor != 0.5 || ix.zoomMode != Zoom_SpecifyScaling)
+    else if(ix.lastWorkMode != WorkMode_Focus)
     {
-        ix.scaleFactor = 0.5;
-        ix.zoomMode = Zoom_SpecifyScaling;
-
-        if (ix.camStreamMode == 0)
-        {
-            scaleImage(ix.scaleFactor);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            if((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW > 0)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-                ui->horizontalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setVisible(false);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH > 0)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-                ui->verticalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setVisible(false);
-            }
-        }
+        scrollArea_ImgShow->setWidgetResizable(false);
+        displaySingleFrame(frame.width(), frame.height(), ix.ImgData_Last);
     }
-}
+    else
+        return; // The focus assistant controls its own image size.
 
-/**
- * @brief EZCAP::zoom0_75X
- */
-void EZCAP::zoom0_75X()
-{
-    if(ix.scaleFactor != 0.75 || ix.zoomMode != Zoom_SpecifyScaling)
+    const QSize newViewport = scrollArea_ImgShow->viewport()->size();
+    horizontal->setValue(qRound(centerX * factor - newViewport.width() / 2.0));
+    vertical->setValue(qRound(centerY * factor - newViewport.height() / 2.0));
+    if(!video)
     {
-        ix.scaleFactor = 0.75;
-        ix.zoomMode = Zoom_SpecifyScaling;
-
-        if (ix.camStreamMode == 0)
-        {
-            scaleImage(ix.scaleFactor);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            if((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW > 0)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-                ui->horizontalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setVisible(false);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH > 0)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-                ui->verticalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setVisible(false);
-            }
-        }
-    }
-}
-/**
- * @brief EZCAP::zoom1X
- */
-void EZCAP::zoom1X()
-{
-    if(ix.scaleFactor != 1.0 || ix.zoomMode != Zoom_SpecifyScaling)
-    {
-        ix.scaleFactor = 1.0;
-        ix.zoomMode = Zoom_SpecifyScaling;
-
-        if (ix.camStreamMode == 0)
-        {
-            scaleImage(ix.scaleFactor);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            if((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW > 0)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-                ui->horizontalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setVisible(false);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH > 0)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-                ui->verticalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setVisible(false);
-            }
-        }
-    }
-}
-
-/**
- * @brief EZCAP::zoom1_5X
- */
-void EZCAP::zoom1_5X()
-{
-    if(ix.scaleFactor != 1.5 || ix.zoomMode != Zoom_SpecifyScaling)
-    {
-        ix.scaleFactor = 1.5;
-        ix.zoomMode = Zoom_SpecifyScaling;
-
-        if (ix.camStreamMode == 0)
-        {
-            scaleImage(ix.scaleFactor);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            if((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW > 0)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-                ui->horizontalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setVisible(false);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH > 0)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-                ui->verticalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setVisible(false);
-            }
-        }
-    }
-}
-
-/**
- * @brief EZCAP::zoom2X
- */
-void EZCAP::zoom2X()
-{
-    if(ix.scaleFactor != 2.0 || ix.zoomMode != Zoom_SpecifyScaling)
-    {
-        ix.scaleFactor = 2.0;
-        ix.zoomMode = Zoom_SpecifyScaling;
-
-        if (ix.camStreamMode == 0)
-        {
-            scaleImage(ix.scaleFactor);
-        }
-        else if (ix.camStreamMode == 1)
-        {
-            if((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW > 0)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-                ui->horizontalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setVisible(false);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH > 0)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-                ui->verticalScrollBar_ImgShow->setVisible(true);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setVisible(false);
-            }
-        }
+        ix.showLabelX = horizontal->value();
+        ix.showLabelY = vertical->value();
+        updateScreenViewBox();
     }
 }
 
@@ -5875,7 +6209,7 @@ void EZCAP::favorite_pBtn_getRealTemp_clicked()
     altemp = libqhyccd->QHYCCDI2CTwoRead(camhandle,0x30b2);
     if(temp70 == temp55)
     {
-        favorite_dialog->ui->pBtn_getRealTemp->setText(QString("error"));
+        favorite_dialog->ui->pBtn_getRealTemp->setText(tr("error"));
     }
     else
     {
@@ -5892,7 +6226,7 @@ void EZCAP::favorite_pBtn_controlSensorChamberCyclePUMP_clicked()
 {
     uint32_t ret = QHYCCD_ERROR;
 
-    if(favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->text() == "SensorChamberCyclePUMP ON")
+    if(!favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->property("pumpOn").toBool())
     {
         ret = libqhyccd->SetQHYCCDParam(camhandle, CONTROL_SensorChamberCycle_PUMP, 1);
         if(ret == QHYCCD_ERROR)
@@ -5905,7 +6239,8 @@ void EZCAP::favorite_pBtn_controlSensorChamberCyclePUMP_clicked()
             this->startPumpTimer();
         }
 
-        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setText("SensorChamberCyclePUMP OFF");
+        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setText(QCoreApplication::translate("Favorite", "SensorChamberCyclePUMP OFF"));
+        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setProperty("pumpOn", true);
     }
     else
     {
@@ -5920,7 +6255,8 @@ void EZCAP::favorite_pBtn_controlSensorChamberCyclePUMP_clicked()
             this->stopPumpTimer();
         }
 
-        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setText("SensorChamberCyclePUMP ON");
+        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setText(QCoreApplication::translate("Favorite", "SensorChamberCyclePUMP ON"));
+        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setProperty("pumpOn", false);
     }
 }
 
@@ -5965,9 +6301,10 @@ void EZCAP::setStretchLUT(unsigned short W, unsigned short B)
         {
             for(uint32_t j = 0; j < ix.FrameW_Last; j++)
             {
-                ImgShow.data[k] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
-                ImgShow.data[k + 1] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
-                ImgShow.data[k + 2] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
+                const uchar pixel = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + (ix.FrameB_Last == 8 ? 0 : ix.ImgData_Last[s])];
+                ImgShow.data[k] = pixel;
+                ImgShow.data[k + 1] = pixel;
+                ImgShow.data[k + 2] = pixel;
                 s += 2;
                 k += 3;
             }
@@ -5979,7 +6316,7 @@ void EZCAP::setStretchLUT(unsigned short W, unsigned short B)
         ImgShow.create(cv::Size(ix.FrameW_Last, ix.FrameH_Last), CV_8UC1);
         for(uint32_t i = 0; i < ix.FrameW_Last * ix.FrameH_Last; i++)
         {
-            ImgShow.data[i] = ix.StretchLUT[ix.ImgData_Last[2 * i + 1] * 256 + ix.ImgData_Last[2 * i]];
+            ImgShow.data[i] = ix.StretchLUT[ix.ImgData_Last[2 * i + 1] * 256 + (ix.FrameB_Last == 8 ? 0 : ix.ImgData_Last[2 * i])];
         }
 
         if(ix.Bayer == BAYER_GB)      cv::cvtColor(ImgShow, ImgShow, COLOR_BayerGB2BGR_VNG);
@@ -5995,9 +6332,9 @@ void EZCAP::setStretchLUT(unsigned short W, unsigned short B)
         {
             for(uint32_t i = 0; i < ix.FrameW_Last; i++)
             {
-                ImgShow.data[k]     = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
-                ImgShow.data[k + 1] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
-                ImgShow.data[k + 2] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
+                ImgShow.data[k]     = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + (ix.FrameB_Last == 8 ? 0 : ix.ImgData_Last[s])];
+                ImgShow.data[k + 1] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + (ix.FrameB_Last == 8 ? 0 : ix.ImgData_Last[s])];
+                ImgShow.data[k + 2] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + (ix.FrameB_Last == 8 ? 0 : ix.ImgData_Last[s])];
                 s += 2;
                 k += 3;
             }
@@ -6035,7 +6372,9 @@ void EZCAP::setStretchLUT(unsigned short W, unsigned short B)
 
     int w = managerMenu->ui->img_screenView->width(); //249
     int h = managerMenu->ui->img_screenView->height(); //181
-    cv::resize(ImgView, ImgView, cv::Size(w, h), 0, 0, CV_INTER_LINEAR);
+    const bool shrinking = w < ImgView.cols || h < ImgView.rows;
+    cv::resize(ImgView, ImgView, cv::Size(w, h), 0, 0,
+               shrinking ? cv::INTER_AREA : cv::INTER_LINEAR);
 }
 
 //********************************************************************************
@@ -6324,8 +6663,7 @@ void EZCAP::mgrMenu_pBtn_preview_clicked()
 
             displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
 
-            //display the histogram image
-            displayHistogramImage(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+            displayHistogramImage();
 
             //get overscan balck value, used for auto histogram
             getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
@@ -6573,7 +6911,7 @@ void EZCAP::mgrMenu_pBtn_live_preview_clicked()
                 displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
 
                 //显示直方图
-                displayHistogramImage(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+                displayHistogramImage();
 
                 //get the overscan balck value, used for auto histogram
                 getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
@@ -6621,14 +6959,14 @@ void EZCAP::getOverScanBlack(unsigned char *Buf, int x,int y)
     pxOB = pyOB = sxOB = syOB = 0;
     //调用SDK，获取overscan区域
     ret = libqhyccd->GetQHYCCDOverScanArea(camhandle,&pxOB, &pyOB, &sxOB, &syOB);
-    if(ret != QHYCCD_SUCCESS)
-    {
-        DBGOPT_WARNING("GetQHYCCDOverScanArea() Failed!");
-    }
+    overscanHistogramValid = false;
+    if(ret != QHYCCD_SUCCESS || !Buf || !sxOB || !syOB ||
+       quint64(pxOB) + sxOB > quint64(x) || quint64(pyOB) + syOB > quint64(y))
+        return;
 
     getImageInfo(Buf, x, y, pxOB, pyOB, sxOB, syOB, std, rms, max, min);
-
     OverScanRMS = rms;
+    overscanHistogramValid = true;
 }
 //------------------------------------------------------------------------------------
 
@@ -6832,10 +7170,10 @@ void EZCAP::mgrMenu_pBtn_focus_clicked()
             displayFocusImage_Ex(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
 
             //显示直方图
-            displayHistogramImage(ix.FrameW, ix.FrameH, ix.ImgData);
+            displayHistogramImage();
 
             //获取overscan balck值
-            getOverScanBlack(ix.ImgData, ix.FrameW, ix.FrameH);
+            getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
 
             noImgInWorkMode = false;
         }
@@ -7037,9 +7375,9 @@ void EZCAP::mgrMenu_pBtn_live_focus_clicked()
                 displayFocusImage_Ex(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
 
                 //显示直方图
-                displayHistogramImage(ix.FrameW, ix.FrameH, ix.ImgData);
+                displayHistogramImage();
                 //获取overscan balck值
-                getOverScanBlack(ix.ImgData, ix.FrameW, ix.FrameH);
+                getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
 
                 noImgInWorkMode = false;
             }
@@ -7104,7 +7442,7 @@ void EZCAP::displayFocusImage(int x, int y)
         for(int j = 0; j < x; j++)
         {
             // look up the Stretch LUT table to convert current 16bit data to 8bit
-            pixel = ix.StretchLUT[ix.ImgData_Last[s]+ix.ImgData_Last[s+1]*256];
+            pixel = ix.StretchLUT[(ix.FrameB_Last == 8 ? 0 : ix.ImgData_Last[s]) + ix.ImgData_Last[s + 1] * 256];
 //            ix.OutputData8[k] = pixel;
             s += 2;
             k += 1;
@@ -7192,7 +7530,7 @@ void EZCAP::displayFocusImage_Ex(int x, int y, unsigned char *dataBuf)
         for(int j = 0; j < x; j++)
         {
             // look up the Stretch LUT table to convert current 16bit data to 8bit
-            pixel = ix.StretchLUT[dataBuf[s]+dataBuf[s+1]*256];
+            pixel = ix.StretchLUT[(ix.FrameB_Last == 8 ? 0 : dataBuf[s]) + dataBuf[s + 1] * 256];
             srcImg.data[k] = pixel;
             srcImg.data[k + 1] = pixel;
             srcImg.data[k + 2] = pixel;
@@ -7727,6 +8065,31 @@ bool EZCAP::waitEmmcStatus(uint16_t address, uint32_t mask, uint32_t expected,
     return false;
 }
 
+bool EZCAP::emmcFrameSdkAvailable()
+{
+    if(!libqhyccd->QHYCCDGetEMMCFrameInfo || !libqhyccd->QHYCCDPrepareEMMCSave ||
+       !libqhyccd->QHYCCDWaitEMMCFrame || !libqhyccd->QHYCCDPrepareEMMCRetransfer ||
+       !libqhyccd->QHYCCDCancelEMMCFrame) return false;
+    uint32_t ret = QHYCCD_ERROR;
+    const uint32_t status = qhyReadFPGAExtend(camhandle, 717, &ret);
+    if(ret != QHYCCD_SUCCESS) emmcCommunicationLost = true;
+    return ret == QHYCCD_SUCCESS && (status & 0xFFFFFF00U) == 0x454D0400U;
+}
+
+bool EZCAP::checkEmmcSdkResult(uint32_t result)
+{
+    // A transport failure must not turn into a cleanup abort of autonomous recording.
+    if(result == QHYCCD_ERROR || result == uint32_t(-3)) emmcCommunicationLost = true;
+    return result == QHYCCD_SUCCESS;
+}
+
+uint32_t EZCAP::emmcSdkProgress(void* context)
+{
+    EZCAP* self = static_cast<EZCAP*>(context);
+    QCoreApplication::processEvents(self->emmcSdkCancelling ? QEventLoop::ExcludeUserInputEvents : QEventLoop::AllEvents);
+    return !ix.isConnected || !camhandle || (!self->emmcSdkCancelling && ix.ForceStop);
+}
+
 bool EZCAP::cancelEmmcRecord()
 {
     // Loss of USB must leave an independent camera free to finish saving.
@@ -7748,6 +8111,15 @@ bool EZCAP::cancelEmmcRecord()
     frame.setValue("PendingToken", "");
     frame.sync();
     pendingEmmcToken.clear();
+    if(emmcFrameSdkAvailable())
+    {
+        emmcSdkCancelling = true;
+        const uint32_t sdkRet = libqhyccd->QHYCCDCancelEMMCFrame(camhandle, 30000, emmcSdkProgress, this);
+        emmcSdkCancelling = false;
+        qInfo("eMMC SDK cancel result=%u", sdkRet);
+        return checkEmmcSdkResult(sdkRet);
+    }
+    if(emmcCommunicationLost) return false;
     const uint32_t sensorRet = qhyWriteFPGA(camhandle, 35, 0);
     const uint32_t abortRet = qhyWriteFPGAExtend(camhandle, 703, 1);
     const uint32_t sdkRet = libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
@@ -7846,6 +8218,40 @@ bool EZCAP::savePendingEmmcFormat()
         pendingEmmcToken.clear();
         return false;
     }
+    uint32_t readRet = QHYCCD_ERROR;
+    const uint32_t persistStatus = qhyReadFPGAExtend(camhandle, 717, &readRet);
+    if(readRet != QHYCCD_SUCCESS) return false;
+    if((persistStatus & 0xFFFFFF00U) == 0x454D0400U)
+    {
+        if((persistStatus & 0x0DU) != 1U) return false;
+        const uint32_t previousSequence = qhyReadFPGAExtend(camhandle, 718, &readRet);
+        if(readRet != QHYCCD_SUCCESS) return false;
+        frame.setValue("PendingPreviousSequence", previousSequence);
+        frame.sync();
+        if(frame.status() != QSettings::NoError) return false;
+        if(emmcFrameSdkAvailable()) return true;
+        if(emmcCommunicationLost) return false;
+        const QByteArray token = QUuid(pendingEmmcToken).toRfc4122();
+        if(token.size() != 16) return false;
+        const quint64 exposureUs = quint64(ix.ExpTime * ix.ExpUnit);
+        uint32_t words[16] = {};
+        for(int i = 0; i < 4; ++i)
+            words[i] = (uint32_t(uchar(token[i*4])) << 24) |
+                       (uint32_t(uchar(token[i*4+1])) << 16) |
+                       (uint32_t(uchar(token[i*4+2])) << 8) | uint32_t(uchar(token[i*4+3]));
+        words[4] = ix.ReadMode;
+        words[5] = (uint32_t(ix.BinY_Last) << 16) | uint32_t(ix.BinX_Last);
+        words[6] = ix.RoiX_Last; words[7] = ix.RoiY_Last;
+        words[8] = ix.RoiW_Last; words[9] = ix.RoiH_Last;
+        words[10] = ix.ImageW_Min; words[11] = ix.ImageH_Min;
+        words[12] = (1U << 16) | uint32_t(ix.Bits_Last);
+        words[13] = (uint32_t(ix.Offset) << 16) | (uint32_t(ix.Gain) & 0xFFFFU);
+        words[14] = uint32_t(exposureUs); words[15] = uint32_t(exposureUs >> 32);
+        // Freeze all parameters before 704 arms the independent card transaction.
+        for(int i = 0; i < 16; ++i)
+            if(qhyWriteFPGAExtend(camhandle, uint16_t(719+i), words[i]) != QHYCCD_SUCCESS)
+                return false;
+    }
     return true;
 }
 
@@ -7863,6 +8269,25 @@ bool EZCAP::publishPendingEmmcFrame(uint32_t blocks)
        ix.imageReady != GetSingleFrame_Success || ix.ForceStop || blocks == 0 || blocks > 1024000U ||
        quint64(ix.FrameW_Last) * ix.FrameH_Last * (ix.FrameB_Last / 8) > quint64(blocks) * 512)
         return false;
+    uint32_t readRet = QHYCCD_ERROR;
+    const uint32_t persistStatus = qhyReadFPGAExtend(camhandle, 717, &readRet);
+    if(readRet != QHYCCD_SUCCESS) return false;
+    if((persistStatus & 0xFFFFFF00U) == 0x454D0400U)
+    {
+        if((persistStatus & 0x0FU) != 3U) return false;
+        const uint32_t sequence = qhyReadFPGAExtend(camhandle, 718, &readRet);
+        if(readRet != QHYCCD_SUCCESS) return false;
+        QByteArray token(16, char(0));
+        for(int i = 0; i < 4; ++i)
+        {
+            const uint32_t word = qhyReadFPGAExtend(camhandle, uint16_t(719+i), &readRet);
+            if(readRet != QHYCCD_SUCCESS) return false;
+            for(int b = 0; b < 4; ++b) token[i*4+b] = char(word >> (24-b*8));
+        }
+        if(QUuid::fromRfc4122(token).toString() != pendingEmmcToken) return false;
+        frame.setValue("PersistentSequence", sequence);
+        frame.setValue("FrameToken", pendingEmmcToken);
+    }
     frame.setValue("ReplayBlocks", blocks);
     frame.setValue("RawSHA256", QString::fromLatin1(ix.rawFrameSha256));
     frame.sync();
@@ -7908,6 +8333,7 @@ void EZCAP::mgrMenu_pBtn_stop_clicked()
         isSettleDone = true; //停止可能存在的Dither 等待循环
 
         //停止曝光
+        if(downloadCap) downloadCap->discardFrame = true;
         uint32_t ret = libqhyccd->CancelQHYCCDExposingAndReadout(camhandle);
         if(ret != QHYCCD_SUCCESS)
         {
@@ -8001,8 +8427,9 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
         }
     }
 
-    if(emmcEnabled)
+    if(emmcEnabled && !emmcFrameSdkAvailable())
     {
+        if(emmcCommunicationLost) return;
         uint32_t readRet = QHYCCD_ERROR;
         if(!waitEmmcStatus(706, 0xFFFF0002U, 0x454D0002U, 10000))
         {
@@ -8054,9 +8481,11 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
             {
                 DBGOPT_WARNING("ControlQHYCCDShutter() Failed! | shuttermode = %d", ix.MechanicalShutterMode);
             }
+            qCritical() << "ControlQHYCCDShutter mode" << (int)ix.MechanicalShutterMode
+                        << "ret" << ret << "last" << ix.LastMechanicalShutterMode;
         }
 
-        if(managerMenu->ui->comboBox_color_capture->currentText() == "ON")
+        if(managerMenu->ui->comboBox_color_capture->currentIndex() == 0)
             ix.IsCvtColor = true;
         else
             ix.IsCvtColor = false;
@@ -8206,6 +8635,33 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
             // Mark ownership before the command: a failed USB reply may still have armed the FPGA.
             recordArmed = true;
             emmcRecording = true;
+            if(emmcFrameSdkAvailable())
+            {
+                QHYCCD_EMMC_FRAME_INFO info = {};
+                info.structSize = sizeof(info);
+                info.exposureUs = quint64(ix.ExpTime * ix.ExpUnit);
+                const QByteArray id = QUuid(pendingEmmcToken).toRfc4122();
+                if(id.size() != 16) { exposureFailed = true; return; }
+                memcpy(info.frameId, id.constData(), 16);
+                info.readMode = ix.ReadMode;
+                info.binX = ix.BinX_Last; info.binY = ix.BinY_Last;
+                info.roiX = ix.RoiX_Last; info.roiY = ix.RoiY_Last;
+                info.width = ix.RoiW_Last; info.height = ix.RoiH_Last;
+                info.rawWidth = ix.ImageW_Min; info.rawHeight = ix.ImageH_Min;
+                info.bits = ix.Bits_Last; info.channels = 1;
+                info.gain = uint32_t(ix.Gain); info.offset = uint32_t(ix.Offset);
+                const uint32_t sdkRet = libqhyccd->QHYCCDPrepareEMMCSave(camhandle, &info, 30000, emmcSdkProgress, this);
+                qInfo("eMMC SDK prepare save result=%u", sdkRet);
+                if(!checkEmmcSdkResult(sdkRet))
+                {
+                    exposureFailed = true;
+                    if(!ix.ForceStop) statusLabel_msg->setText(tr("eMMC SDK recording preparation failed"));
+                    return;
+                }
+            }
+            else
+            {
+            if(emmcCommunicationLost) { exposureFailed = true; return; }
             if(qhyWriteFPGAExtend(camhandle, 703, 0) != QHYCCD_SUCCESS ||
                qhyWriteFPGAExtend(camhandle, 704, 1) != QHYCCD_SUCCESS ||
                !waitEmmcStatus(711, (7U << 9) | 6U, (1U << 9) | 2U, 5000))
@@ -8214,6 +8670,17 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
                 if(!ix.ForceStop)
                 statusLabel_msg->setText(tr("eMMC record start failed"));
                 return;
+            }
+            uint32_t directoryReadRet = QHYCCD_ERROR;
+            const uint32_t directoryStatus = qhyReadFPGAExtend(camhandle, 717, &directoryReadRet);
+            if(directoryReadRet != QHYCCD_SUCCESS ||
+               ((directoryStatus & 0xFFFFFF00U) == 0x454D0400U &&
+                !waitEmmcStatus(717, 0xFFFFFF19U, 0x454D0411U, 10000)))
+            {
+                exposureFailed = true;
+                if(!ix.ForceStop) statusLabel_msg->setText(tr("eMMC directory preparation failed"));
+                return;
+            }
             }
             QSettings armedFrame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
             armedFrame.beginGroup("RetransferFormat");
@@ -8278,6 +8745,21 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
         }
         managerMenu->ui->proBar_captureTime->setValue(100);
 
+        // Leave the autonomous camera recording when its USB connection is lost.
+        if(!ix.isConnected || ix.ForceStop)
+        {
+            // Normal exposure cancellation returns before the common capture cleanup.
+            if(!emmcEnabled && ix.ForceStop)
+            {
+                ix.imageReady = GetSingleFrame_Failed;
+                ix.cameraState = Camera_Idle;
+                ix.ForceStop = false;
+                managerMenu->ui->pBtn_capture->setChecked(false);
+                statusLabel_msg->setText(tr("Exposure cancelled"));
+            }
+            return;
+        }
+
         // USB removal may already have stopped the cooler worker.
         if(ix.Cooler_Fun && (!emmcEnabled ||
            (ix.isConnected && !ix.ForceStop && threadTempControl->isRunning())))
@@ -8292,14 +8774,24 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
         if(frameReady && emmcEnabled)
         {
             statusLabel_msg->setText(tr("Saving frame to eMMC..."));
-            frameReady = waitEmmcStatus(711, 0x1C7U, 0x1C1U, 120000);
-            uint32_t readRet = QHYCCD_ERROR;
-            if(frameReady)
+            if(emmcFrameSdkAvailable())
             {
-                capturedBlocks = qhyReadFPGAExtend(camhandle, 702, &readRet);
-                frameReady = readRet == QHYCCD_SUCCESS && capturedBlocks != 0 &&
-                             prepareEmmcReplay(capturedBlocks);
+                QHYCCD_EMMC_FRAME_INFO info = {};
+                info.structSize = sizeof(info);
+                const uint32_t sdkRet = libqhyccd->QHYCCDWaitEMMCFrame(camhandle, &info, 120000, emmcSdkProgress, this);
+                qInfo("eMMC SDK wait saved result=%u blocks=%u", sdkRet, info.blocks);
+                frameReady = checkEmmcSdkResult(sdkRet);
+                if(frameReady) capturedBlocks = info.blocks;
             }
+            else
+            {
+                if(emmcCommunicationLost) return;
+                frameReady = waitEmmcStatus(711, 0x1C7U, 0x1C1U, 120000);
+                uint32_t readRet = QHYCCD_ERROR;
+                if(frameReady) capturedBlocks = qhyReadFPGAExtend(camhandle, 702, &readRet);
+                frameReady = frameReady && readRet == QHYCCD_SUCCESS;
+            }
+            if(frameReady) frameReady = capturedBlocks != 0 && prepareEmmcReplay(capturedBlocks);
             if(!frameReady)
             {
                 DBGOPT_ERROR("eMMC current frame was not committed or replay failed");
@@ -8325,6 +8817,13 @@ void EZCAP::mgrMenu_pBtn_capture_clicked()
             }
             connect(downloadCap, SIGNAL(finished()), this, SLOT(retransferDownloadFinished()));
             connect(downloadCap, SIGNAL(finished()), downloadCap, SLOT(deleteLater()));
+            {
+                DownloadCapThread *finishedThread = downloadCap;
+                connect(downloadCap, &QThread::finished, this, [this, finishedThread]() {
+                    if(downloadCap == finishedThread)
+                        downloadCap = NULL;
+                });
+            }
             downloadCap->start();
 
             //while(ix.cameraState == Camera_Reading)
@@ -8434,7 +8933,7 @@ emit change_fitHeaderInfo();  //图像拍摄成功，刷新FitHeader信息
                 viewBoxCY = managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1;
             displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
 
-            displayHistogramImage(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+            displayHistogramImage();
 
             //获取OB level
             getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
@@ -8469,6 +8968,17 @@ emit change_fitHeaderInfo();  //图像拍摄成功，刷新FitHeader信息
 
 bool EZCAP::prepareEmmcReplay(uint32_t replayBlocks, bool restoreFromIni)
 {
+    if(!restoreFromIni && emmcFrameSdkAvailable())
+    {
+        QHYCCD_EMMC_FRAME_INFO info = {};
+        info.structSize = sizeof(info);
+        uint32_t sdkRet = libqhyccd->QHYCCDGetEMMCFrameInfo(camhandle, &info);
+        if(!checkEmmcSdkResult(sdkRet) || info.blocks != replayBlocks) return false;
+        sdkRet = libqhyccd->QHYCCDPrepareEMMCRetransfer(camhandle, &info, 120000, emmcSdkProgress, this);
+        qInfo("eMMC SDK prepare replay result=%u blocks=%u", sdkRet, info.blocks);
+        return checkEmmcSdkResult(sdkRet);
+    }
+    if(emmcCommunicationLost) return false;
     bool supported = false;
     bool enabled = false;
     if(!qhyReadEmmcState(camhandle, ix.CamID, supported, enabled) || !supported || !enabled)
@@ -8595,6 +9105,84 @@ bool EZCAP::triggerRetransferAndReceiveFrame()
         }
         QSettings savedFrame(QCoreApplication::applicationDirPath() + "/EZCAP.ini", QSettings::IniFormat);
         savedFrame.beginGroup("RetransferFormat");
+        const uint32_t persistStatus = qhyReadFPGAExtend(camhandle, 717, &readRet);
+        if(readRet != QHYCCD_SUCCESS) return false;
+        if((persistStatus & 0xFFFFFF00U) == 0x454D0400U)
+        {
+            // Card completion survives power loss; an old local INI cannot override it.
+            if((persistStatus & 0x0FU) != 3U || replayBlocks == 0)
+            {
+                statusLabel_msg->setText(tr("No complete frame stored in eMMC"));
+                return false;
+            }
+            const uint32_t sequence = qhyReadFPGAExtend(camhandle, 718, &readRet);
+            if(readRet != QHYCCD_SUCCESS) return false;
+            uint32_t words[16] = {};
+            for(int i = 0; i < 16; ++i)
+            {
+                words[i] = qhyReadFPGAExtend(camhandle, uint16_t(719+i), &readRet);
+                if(readRet != QHYCCD_SUCCESS) return false;
+            }
+            const uint32_t sequenceAfter = qhyReadFPGAExtend(camhandle, 718, &readRet);
+            if(readRet != QHYCCD_SUCCESS || sequenceAfter != sequence) return false;
+            const uint32_t statusAfter = qhyReadFPGAExtend(camhandle, 717, &readRet);
+            if(readRet != QHYCCD_SUCCESS || statusAfter != persistStatus) return false;
+            QByteArray token(16, char(0));
+            for(int i = 0; i < 4; ++i)
+                for(int b = 0; b < 4; ++b) token[i*4+b] = char(words[i] >> (24-b*8));
+            const QString frameToken = QUuid::fromRfc4122(token).toString();
+            if(savedFrame.value("RecordArmed", false).toBool() &&
+               savedFrame.value("CamID").toString() == ix.CamID &&
+               !savedFrame.value("PendingToken").toString().isEmpty() &&
+               savedFrame.value("PendingToken").toString() != frameToken &&
+               savedFrame.value("PendingPreviousSequence", UINT_MAX).toUInt() == sequence)
+            {
+                statusLabel_msg->setText(tr("Interrupted exposure was not committed to eMMC"));
+                return false;
+            }
+            const uint32_t binX = words[5] & 0xFFFFU, binY = words[5] >> 16;
+            const uint32_t bits = words[12] & 0xFFFFU, channels = words[12] >> 16;
+            const quint64 bytes = quint64(words[8]) * words[9] * (bits/8);
+            if(QUuid::fromRfc4122(token).isNull() || binX < 1 || binX > 4 || binX != binY ||
+               words[8] == 0 || words[9] == 0 || words[10] == 0 || words[11] == 0 ||
+               words[10] > ix.ImageW_Max || words[11] > ix.ImageH_Max ||
+               (quint64(words[6]) + words[8]) * binX > words[10] ||
+               (quint64(words[7]) + words[9]) * binY > words[11] ||
+               (bits != 8 && bits != 16) || channels != 1 || bytes > INT_MAX ||
+               replayBlocks > 1024000U || bytes > quint64(replayBlocks)*512)
+            {
+                statusLabel_msg->setText(tr("Invalid eMMC saved frame parameters"));
+                return false;
+            }
+            const bool verifiedLocal = savedFrame.value("Valid", false).toBool() &&
+                savedFrame.value("CamID").toString() == ix.CamID &&
+                savedFrame.value("FrameToken").toString() == frameToken &&
+                savedFrame.value("PersistentSequence", UINT_MAX).toUInt() == sequence &&
+                savedFrame.value("ReplayBlocks", 0).toUInt() == replayBlocks;
+            savedFrame.setValue("CamID", ix.CamID);
+            savedFrame.setValue("ReadMode", words[4]);
+            savedFrame.setValue("BinX", binX); savedFrame.setValue("BinY", binY);
+            savedFrame.setValue("RoiX", words[6]); savedFrame.setValue("RoiY", words[7]);
+            savedFrame.setValue("RoiW", words[8]); savedFrame.setValue("RoiH", words[9]);
+            savedFrame.setValue("RawFrameW", words[10]); savedFrame.setValue("RawFrameH", words[11]);
+            savedFrame.setValue("FrameW", words[8]); savedFrame.setValue("FrameH", words[9]);
+            savedFrame.setValue("FrameB", bits); savedFrame.setValue("FrameC", channels);
+            savedFrame.setValue("Gain", words[13] & 0xFFFFU);
+            savedFrame.setValue("Offset", words[13] >> 16);
+            savedFrame.setValue("ExposureUs", quint64(words[14]) | (quint64(words[15]) << 32));
+            savedFrame.setValue("ReplayBlocks", replayBlocks);
+            savedFrame.setValue("PersistentSequence", sequence);
+            savedFrame.setValue("FrameToken", frameToken);
+            if(!verifiedLocal)
+            {
+                savedFrame.setValue("Valid", false);
+                savedFrame.setValue("RecordArmed", true);
+                savedFrame.setValue("PendingToken", frameToken);
+                savedFrame.setValue("RawSHA256", "");
+            }
+            savedFrame.sync();
+            if(savedFrame.status() != QSettings::NoError) return false;
+        }
         const bool valid = savedFrame.value("Valid", false).toBool();
         const QString savedPendingToken = savedFrame.value("PendingToken").toString();
         // An armed pending frame may outlive this process, but never a camera reset.
@@ -8788,7 +9376,7 @@ bool EZCAP::triggerRetransferAndReceiveFrame()
         viewBoxCY = managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1;
     displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
 
-    displayHistogramImage(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+    displayHistogramImage();
     getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
 
     QString str1 = QString::number(ix.FrameW_Last) + "x" + QString::number(ix.FrameH_Last);
@@ -8949,7 +9537,7 @@ bool EZCAP::triggerDdrRetransferAndReceiveFrame()
         viewBoxCY = managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1;
     displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
 
-    displayHistogramImage(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+    displayHistogramImage();
     getOverScanBlack(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last);
 
     QString str1 = QString::number(ix.FrameW_Last) + "x" + QString::number(ix.FrameH_Last);
@@ -8990,7 +9578,11 @@ void EZCAP::retransferDownloadFinished()
 
 void EZCAP::displaySingleFrame(uint32_t imgw, uint32_t imgh, unsigned char *imgdata)
 {
-    if(ix.imageReady != GetSingleFrame_Success) return;
+    if(ix.imageReady != GetSingleFrame_Success || ImgShow.empty()) return;
+
+    //刚连上/刚切换相机时 ImgShow 可能还是空的：往空 Mat 上画图会让 OpenCV 断言失败
+    if(ImgShow.empty())
+        return;
 
     cv::Mat ImgShowTemp(ImgShow.size(), ImgShow.type());
     ImgShow.copyTo(ImgShowTemp);
@@ -9049,19 +9641,38 @@ void EZCAP::displaySingleFrame(uint32_t imgw, uint32_t imgh, unsigned char *imgd
     {
         scrollArea_ImgShow->setWidgetResizable(true);
 
-        double rate_label = (double)ui->label_ImgShow->width() / (double)ui->label_ImgShow->height();
-        double rate_image = (double)ImgShowTemp.cols / (double)ImgShowTemp.rows;
-        if(rate_label > rate_image)
-            cv::copyMakeBorder(ImgShowTemp, ImgShowTemp, 0, 0, 0, ImgShowTemp.rows * rate_label - ImgShowTemp.cols, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
-        else
-            cv::copyMakeBorder(ImgShowTemp, ImgShowTemp, 0, ImgShowTemp.cols / rate_label - ImgShowTemp.rows, 0, 0, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
-        cv::resize(ImgShowTemp, ImgShowTemp, cv::Size(ui->label_ImgShow->width(), ui->label_ImgShow->height()), 0, 0, CV_INTER_LINEAR);
+        const int labelW = ui->label_ImgShow->width();
+        const int labelH = ui->label_ImgShow->height();
+
+        //label 可能还没完成布局（宽或高为 0）：此时 rate_label 为 inf，
+        //算出的补边为负值，copyMakeBorder 断言失败会终止进程。
+        if(labelW > 0 && labelH > 0 && ImgShowTemp.cols > 0 && ImgShowTemp.rows > 0)
+        {
+            const double rate_label = (double)labelW / (double)labelH;
+            const double rate_image = (double)ImgShowTemp.cols / (double)ImgShowTemp.rows;
+
+            if(rate_label > rate_image)
+            {
+                const double pad = (double)ImgShowTemp.rows * rate_label - (double)ImgShowTemp.cols;
+                if(pad >= 1.0 && pad < 1.0e7)
+                    cv::copyMakeBorder(ImgShowTemp, ImgShowTemp, 0, 0, 0, (int)pad, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
+            }
+            else
+            {
+                const double pad = (double)ImgShowTemp.cols / rate_label - (double)ImgShowTemp.rows;
+                if(pad >= 1.0 && pad < 1.0e7)
+                    cv::copyMakeBorder(ImgShowTemp, ImgShowTemp, 0, (int)pad, 0, 0, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
+            }
+
+            cv::resize(ImgShowTemp, ImgShowTemp, cv::Size(labelW, labelH), 0, 0, CV_INTER_LINEAR);
+        }
     }
     else if(ix.zoomMode == Zoom_FillWindow) scrollArea_ImgShow->setWidgetResizable(true);
     else
     {
-        ui->label_ImgShow->adjustSize();
-        ui->label_ImgShow->resize(ix.FrameW_Last*ix.scaleFactor, ix.FrameH_Last*ix.scaleFactor);
+        scrollArea_ImgShow->setWidgetResizable(false);
+        ui->label_ImgShow->resize(qMax(1, qRound(ix.FrameW_Last * ix.scaleFactor)),
+                                  qMax(1, qRound(ix.FrameH_Last * ix.scaleFactor)));
     }
 
     qImg_show = MatToQImage(ImgShowTemp);
@@ -9187,6 +9798,64 @@ void EZCAP::mgrMenu_hSlider_wPos_sliderReleased()
     }
 }
 
+void EZCAP::applyStretchLevels(int black, int white)
+{
+    black = qBound(0, black, 65534);
+    white = qBound(black + 1, white, 65535);
+
+    auto *blackSlider = managerMenu->ui->hSlider_bPos;
+    auto *whiteSlider = managerMenu->ui->hSlider_wPos;
+    // Move the slider that opens the range first to avoid triggering the other marker.
+    if(black >= whiteSlider->value())
+    {
+        whiteSlider->setValue(white);
+        blackSlider->setValue(black);
+    }
+    else
+    {
+        blackSlider->setValue(black);
+        whiteSlider->setValue(white);
+    }
+
+    if(ix.camStreamMode == 1)
+    {
+        QMutexLocker locker(&showMutex);
+        Live_BPOS = black;
+        Live_WPOS = white;
+        setStretchLUT(white, black);
+        return;
+    }
+
+    switch(ix.workMode)
+    {
+    case WorkMode_Preview:
+        iniFileParams.bPos_Preview = Preview_BPOS = black;
+        iniFileParams.wPos_Preview = Preview_WPOS = white;
+        break;
+    case WorkMode_Focus:
+        iniFileParams.bPos_Focus = Focus_BPOS = black;
+        iniFileParams.wPos_Focus = Focus_WPOS = white;
+        break;
+    case WorkMode_Capture:
+        iniFileParams.bPos_Capture = Capture_BPOS = black;
+        iniFileParams.wPos_Capture = Capture_WPOS = white;
+        break;
+    default:
+        return;
+    }
+
+    setStretchLUT(white, black);
+    if(ix.lastWorkMode != ix.workMode || noImgInWorkMode) return;
+
+    if(ix.workMode == WorkMode_Focus)
+        displayFocusImage_Ex(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+    else
+    {
+        displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+        displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
+    }
+}
+
 /**
  * @brief EZCAP::mgrMenu_pBtn_stretchMinusB_clicked
  */
@@ -9222,289 +9891,131 @@ void EZCAP::mgrMenu_pBtn_stretchPlusW_clicked()
     mgrMenu_hSlider_wPos_sliderReleased();
 }
 
-void HistInfo(uint32_t x,uint32_t y,uint8_t *InBuf,uint8_t *outBuf)
+void EZCAP::clearFrameHistogram()
 {
-    uint32_t s,k;
-    uint32_t i;
-    uint32_t Histogram[256];
-    uint32_t pixel;
-    uint32_t maxHist;
-
-    Mat histImg, histResizeImg;
-
-    histImg.create(Size(256, 100), CV_8UC3);
-    histResizeImg.create(Size(managerMenu->ui->img_hist->width(), managerMenu->ui->img_hist->height()), CV_8UC3);
-
-    histImg.setTo(Scalar(0, 0, 0));
-    s=x * y ;
-    for (i=0;i<256;i++) {Histogram[i]=0;}
-    k=1;
-
-    while(s)
-    {
-        pixel=InBuf[k];
-        Histogram[pixel]++;
-        k=k+2;
-        s--;
-    }
-
-    maxHist=Histogram[0];
-    for (uint32_t i=1; i < 255; i++)
-    {
-        if (Histogram[i]>maxHist)
-        {
-            maxHist=Histogram[i];
-        }
-    }
-
-    if (maxHist==0)   maxHist=1;
-
-    for (i=0;i<256;i++)
-    {
-        line(histImg, Point(i, 100), Point(i, 100-Histogram[i]*256/maxHist), Scalar(255, 0, 0), 1, LINE_8, 0);
-    }
-
-    cv::resize(histImg, histResizeImg, Size(histResizeImg.cols, histResizeImg.rows), 0, 0, INTER_CUBIC);
-
-    int copyLen = histResizeImg.cols * histResizeImg.rows * (histResizeImg.depth()==CV_8U?1:2) * histResizeImg.channels();
-    memcpy(outBuf, histResizeImg.data, copyLen);
-
-    histImg.release();
-    histResizeImg.release();
-}
-
-/**
- * @brief EZCAP::displayHistogramImage
- * @param x
- * @param y
- * @param buf
- */
-void EZCAP::displayHistogramImage(int x, int y, unsigned char *buf)
-{
-//    unsigned int pixel;
-//    long s,k;
-
-//    Mat histImg(Size(249, 141), CV_8UC3);
-//    unsigned char *outBuf = (unsigned char*)malloc(35000000);
-//    if(outBuf)
-//    {
-//        //获取直方图数据
-//        HistInfo(x,y,buf,outBuf);
-//        histImg.data = outBuf;
-
-//        //根据buf中数据，保存相应数据到histogram中，用于之后的自动拉伸功能
-//        s = x * y ;
-//        for(int i=0; i<256; i++)
-//        {
-//            ix.Histogram[i] = 0;//初始化Histogram数组
-//        }
-//        k=1;
-//        //给histogram数组赋值
-//        while(s)
-//        {
-//            pixel = buf[k];
-//            ix.Histogram[pixel]++;
-//            k = k+2;
-//            s--;
-//        }
-
-//        //opencv默认彩色模式BRG,  QImage默认为RGB,故先进行颜色转换，防止IplImage转QImage后红色变蓝色，蓝色变红色
-//        QImage *histgramQImg = MatToQImage(histImg);
-
-//        //显示histogram
-//        managerMenu->ui->img_hist->setPixmap(QPixmap::fromImage(*histgramQImg));
-
-//        free(outBuf);
-//        outBuf = NULL;
-
-//        histImg.release();
-//    }
-
-    if(ImgHist.empty()) return;
-
-    QImage *histQImg = MatToQImage(ImgHist);
+    frameHistogram = FrameHistogram();
+    pixelHistogram->setHistogram(frameHistogram);
+    overscanHistogramValid = false;
+    liveFrameSize = QSize();
     managerMenu->ui->img_hist->clear();
-    managerMenu->ui->img_hist->setPixmap(QPixmap::fromImage(*histQImg));
 }
 
-void EZCAP::displayHistogramImageLive()
+void EZCAP::displayHistogramImage()
 {
-    cv::Mat histImg(Size(256, 100), CV_8UC3);
-
-    histImg.setTo(Scalar(0, 0, 0));
-
-    uint32_t Histogram[256] = { 0 };
-    long k = 0, s = ix.FrameW_Last * ix.FrameH_Last;
-    uint32_t maxHist;
-    int index = 0;
-
-    while(s)
-    {
-        if(ix.FrameB_Last == 8 && ix.FrameC_Last == 1)
-            index = ix.ImgData_Last[k];
-        else if(ix.FrameB_Last == 16 && ix.FrameC_Last == 1)
-            index = ix.ImgData_Last[2 * k + 1];
-        else if(ix.FrameB_Last == 8 && ix.FrameC_Last == 3)
-            index = (ix.ImgData_Last[2 * k + 5] * 30 + ix.ImgData_Last[2 * k + 3] * 150 + ix.ImgData_Last[2 * k + 1] * 76) >> 8;
-        Histogram[index]++;
-        k = k + 1;
-        s--;
-    }
-
-    maxHist = Histogram[0];
-    for(int i = 1; i < 255; i++)
-    {
-        if(Histogram[i] > maxHist)
-        {
-            maxHist = Histogram[i];
-        }
-    }
-    if(maxHist==0) maxHist=1;
-
-    for(int i = 0; i < 256; i++)
-    {
-        line(histImg, Point(i, 100), Point(i,100-Histogram[i]*256/maxHist), Scalar(255, 0, 0), 1, LINE_8, 0);
-    }
-
-    cv::resize(histImg, ImgHist, ImgHist.size(), 0, 0, INTER_CUBIC);
-
-    histImg.release();
-
-    QImage *histQImg = MatToQImage(ImgHist);
-
-    managerMenu->ui->img_hist->clear();
-    managerMenu->ui->img_hist->setPixmap(QPixmap::fromImage(*histQImg));
+    overscanHistogramValid = false;
+    const QSize size(ix.FrameW_Last, ix.FrameH_Last);
+    const QRect area = libqhyccd->effectiveHistogramArea(camhandle, size);
+    frameHistogram = FrameHistogram::fromPixels(ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last,
+                                               ix.FrameB_Last, ix.FrameC_Last, true, area);
+    renderHistogram();
 }
 
-/**
- * @brief EZCAP::mgrMenu_pBtn_auto_histogram_clicked
- */
+void EZCAP::displayHistogramImageLive(const FrameHistogram &histogram, quint32 generation)
+{
+    if(ix.camStreamMode != 1 || !liveCap->isRunning() || generation != liveCap->histogramGeneration())
+        return;
+
+    if(!ix.isConnected) return;
+    const QSize size(histogram.width, histogram.height);
+    if(!size.isEmpty() && (liveFrameSize != size || liveHistogramGeneration != generation))
+    {
+        liveFrameSize = size;
+        adjustScrollBar(size.width(), size.height());
+    }
+    frameHistogram = histogram;
+    liveHistogramGeneration = generation;
+    renderHistogram();
+}
+
+void EZCAP::renderHistogram()
+{
+    if(!pixelHistogram->isHidden())
+        pixelHistogram->setHistogram(frameHistogram);
+
+    auto *label = managerMenu->ui->img_hist;
+    if(!frameHistogram.pixels)
+    {
+        label->clear();
+        return;
+    }
+
+    const auto bins = frameHistogram.plotBins(ix.autoStretchMode == StretchMode_Percentile);
+    const auto peak = *std::max_element(bins.begin(), bins.end());
+    QPixmap plot(256, 100);
+    plot.fill(Qt::black);
+    QPainter painter(&plot);
+    painter.setPen(Qt::blue);
+    for(int i = 0; i < bins.size(); ++i)
+    {
+        const int height = int(100 * bins[i] / peak);
+        if(height > 0) painter.drawLine(i, 99, i, 100 - height);
+    }
+    painter.end();
+    label->setPixmap(plot.scaled(label->size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+}
+
 void EZCAP::mgrMenu_pBtn_auto_histogram_clicked()
 {
-    //输入HIST信息，然后进行分析，获得自动stretch的数据，进行autostretch
-    unsigned long maxHist;
-    unsigned char maxHistIndex;
-    int W_POS = 1, B_POS = 0;
-
-    //求最大值
-    maxHist = ix.Histogram[0];
-    maxHistIndex = 0;
-    for(int i = 1; i < 255; i++)
+    if(ix.camStreamMode == 1)
     {
-        if(ix.Histogram[i]>maxHist)
-        {
-            maxHist = ix.Histogram[i];
-            //ix.maxHistPosition = i;
-            maxHistIndex = i;
-        }
+        if(!liveCap->isRunning() || liveHistogramGeneration != liveCap->histogramGeneration())
+            return;
     }
+    else if(noImgInWorkMode || ix.lastWorkMode != ix.workMode)
+        return;
 
-    //设置自动拉伸的W B值
-    switch(ix.autoStretchMode)
+    if(!frameHistogram.pixels) return;
+
+    int black = 0;
+    int white = 65535;
+    const int mode = ix.autoStretchMode;
+    renderHistogram();
+    if(mode == StretchMode_Percentile)
     {
+        if(!frameHistogram.percentileRange(black, white)) return;
+    }
+    else if(mode >= StretchMode_OverScanX256 && mode <= StretchMode_OverScanX8)
+    {
+        if(ix.camStreamMode != 0 || !overscanHistogramValid) return;
+        black = OverScanRMS;
+        const int widths[] = {256, 512, 1028, 2048, 4096, 8192};
+        white = qMin(65535, black + widths[mode - StretchMode_OverScanX256]);
+    }
+    else if(mode != StretchMode_MaxRange)
+    {
+        const auto bins = frameHistogram.plotBins();
+        const int peak = int(std::max_element(bins.begin(), bins.end()) - bins.begin());
+        int center = peak;
+        int below = 1;
+        int above = 1;
+        switch(mode)
+        {
         case StretchMode_NoiseFloor:
-        {
-            if(maxHistIndex < 1)
-                maxHistIndex = 1;
-            else if(maxHistIndex > 254)
-                maxHistIndex = 254;
-
-            B_POS = 256 * (maxHistIndex - 1);
-            W_POS = 256 * (maxHistIndex + 1);
-        }
-        break;
+            center = qBound(1, peak, 254);
+            break;
         case StretchMode_BackGroundLevel:
-        {
-            if(maxHistIndex < 4)
-                maxHistIndex = 4;
-            else if(maxHistIndex > 245)
-                maxHistIndex = 245;
-
-            B_POS = 256 * (maxHistIndex - 3);
-            W_POS = 256 * (maxHistIndex + 10);
-        }
-        break;
+            center = qBound(4, peak, 245);
+            below = 3;
+            above = 10;
+            break;
         case StretchMode_3timesBackGround:
-        {
-            if(maxHistIndex < 11)
-                maxHistIndex = 11;
-            else if(maxHistIndex > 215)
-                maxHistIndex = 215;
-
-            B_POS = 256 * (maxHistIndex - 10);
-            W_POS = 256 * (maxHistIndex + 30);
-        }
-        break;
+            center = qBound(11, peak, 215);
+            below = 10;
+            above = 30;
+            break;
         case StretchMode_10timesBackGround:
-        {
-            if(maxHistIndex < 31)
-                maxHistIndex = 31;
-            else if(maxHistIndex > 200)
-                maxHistIndex = 200;
-
-            B_POS= 256 * (maxHistIndex - 30);
-            W_POS= 256 * (maxHistIndex + 50);
+            center = qBound(31, peak, 200);
+            below = 30;
+            above = 50;
+            break;
+        default:
+            return;
         }
-        break;
-        case StretchMode_MaxRange:
-        {
-            B_POS = 0;
-            W_POS = 65535;
-        }
-        break;
-        case StretchMode_OverScanX256:
-        {
-            B_POS = OverScanRMS;
-            W_POS = OverScanRMS + 256;
-        }
-        break;
-        case StretchMode_OverScanX128:
-        {
-            B_POS = OverScanRMS;
-            W_POS = OverScanRMS + 512;
-        }
-        break;
-        case StretchMode_OverScanX64:
-        {
-            B_POS = OverScanRMS;
-            W_POS = OverScanRMS + 1028;
-        }
-        break;
-        case StretchMode_OverScanX32:
-        {
-            B_POS = OverScanRMS;
-            W_POS = OverScanRMS + 2048;
-        }
-        break;
-        case StretchMode_OverScanX16:
-        {
-            B_POS = OverScanRMS;
-            W_POS = OverScanRMS + 4096;
-        }
-        break;
-        case StretchMode_OverScanX8:
-        {
-            B_POS = OverScanRMS;
-            W_POS = OverScanRMS + 8192;
-        }
-        break;
-
+        black = (center - below) * 256;
+        white = (center + above) * 256;
     }
-    //越界处理
-    if(W_POS > 65535)
-        W_POS = 65535;
-    if(W_POS < 0)
-        W_POS = 0;
-    if(B_POS > 65535)
-        B_POS = 65535;
-    if(B_POS < 0)
-        B_POS = 0;
 
-    managerMenu->ui->hSlider_bPos->setValue(B_POS);
-    managerMenu->ui->hSlider_wPos->setValue(W_POS);
-    mgrMenu_hSlider_bPos_sliderReleased();
-    mgrMenu_hSlider_wPos_sliderReleased();
-
+    if(black < white) applyStretchLevels(black, white);
 }
 //------------------------------------------------------------------------------
 
@@ -9520,16 +10031,23 @@ void EZCAP::mgrMenu_pBtn_auto_histogram_clicked()
  */
 void EZCAP::displayScreenViewImage(int boxWidth, int boxHeight, int boxX, int boxY)
 {
-    if(ix.camStreamMode == 0 && ix.imageReady != GetSingleFrame_Success) return;
+    if(ImgView.empty() || (ix.camStreamMode == 0 && ix.imageReady != GetSingleFrame_Success)) return;
 
     int w = managerMenu->ui->img_screenView->width(); //249
     int h = managerMenu->ui->img_screenView->height(); //181
 
-    cv::Mat ImgViewTemp(ImgView.size(), ImgView.type());
+    cv::Mat ImgViewTemp;
+
+    //断开连接时 ImgView 会被释放，重连后第一次刷新到这里时它是空的：
+    //此时 size() 为 0、data 为 NULL，直接 memset 就是写空指针（会崩溃）。
+    //这里退化成按面板尺寸生成一张黑图。
+    if(ImgViewTemp.empty() || ImgViewTemp.data == NULL)
+        ImgViewTemp = cv::Mat(cv::Size(w > 0 ? w : 1, h > 0 ? h : 1), CV_8UC3, cv::Scalar(0, 0, 0));
 
     if(ix.camStreamMode == 0)
     {
-        ImgView.copyTo(ImgViewTemp);
+        if(!ImgView.empty())
+            ImgView.copyTo(ImgViewTemp);
 
         if(ix.zoomMode == Zoom_SpecifyScaling && (boxWidth < w || boxHeight < h) && (boxX < w || boxY < h))
         {
@@ -9538,7 +10056,7 @@ void EZCAP::displayScreenViewImage(int boxWidth, int boxHeight, int boxX, int bo
     }
     else
     {
-        memset(ImgViewTemp.data, 0, w * h * 3);
+        ImgViewTemp = cv::Mat::zeros(h, w, CV_8UC3);
 
         if((boxWidth < w || boxHeight < h) && (boxX < w || boxY < h))
         {
@@ -9548,7 +10066,11 @@ void EZCAP::displayScreenViewImage(int boxWidth, int boxHeight, int boxX, int bo
 
     QImage *screenQImg = MatToQImage(ImgViewTemp);
 
-    managerMenu->ui->img_screenView->setPixmap(QPixmap::fromImage(*screenQImg));
+    if(screenQImg != NULL)
+    {
+        managerMenu->ui->img_screenView->setPixmap(QPixmap::fromImage(*screenQImg));
+        delete screenQImg;
+    }
 
     ImgViewTemp.release();
 }
@@ -9656,34 +10178,37 @@ void EZCAP::screenViewAreaMouseDown(int posX, int posY)
 
 void EZCAP::screenViewBoxResize()
 {
-    viewBoxW = managerMenu->ui->img_screenView->width()  * scrollArea_ImgShow->width()  / (ix.FrameW_Last * ix.scaleFactor);
-    viewBoxH = managerMenu->ui->img_screenView->height() * scrollArea_ImgShow->height() / (ix.FrameH_Last * ix.scaleFactor);
-    ix.showLabelX = ((double)viewBoxCX - (double)viewBoxW / 2) / managerMenu->ui->img_screenView->width() * ui->label_ImgShow->width();
-    if((int)ix.showLabelX < 0) ix.showLabelX = 0;
-    if((int)ix.showLabelX > scrollArea_ImgShow->horizontalScrollBar()->maximum()) ix.showLabelX = scrollArea_ImgShow->horizontalScrollBar()->maximum();
-    ix.showLabelY = ((double)viewBoxCY - (double)viewBoxH / 2) / managerMenu->ui->img_screenView->height() * ui->label_ImgShow->height();
-    if((int)ix.showLabelY < 0) ix.showLabelY = 0;
-    if((int)ix.showLabelY > scrollArea_ImgShow->verticalScrollBar()->maximum()) ix.showLabelY = scrollArea_ImgShow->verticalScrollBar()->maximum();
-
-    scrollArea_ImgShow->horizontalScrollBar()->setValue(ix.showLabelX);
-    scrollArea_ImgShow->verticalScrollBar()->setValue(ix.showLabelY);
-
-    if(viewBoxCX < viewBoxW / 2) viewBoxCX = viewBoxW / 2;
-    if(viewBoxCY < viewBoxH / 2) viewBoxCY = viewBoxH / 2;
-    if(viewBoxCX > (managerMenu->ui->img_screenView->width() - viewBoxW / 2 - 1))
-        viewBoxCX = managerMenu->ui->img_screenView->width() - viewBoxW / 2 - 1;
-    if(viewBoxCY > (managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1))
-        viewBoxCY = managerMenu->ui->img_screenView->height() - viewBoxH / 2 - 1;
-    displayScreenViewImage(viewBoxW, viewBoxH, viewBoxCX, viewBoxCY);
-    if(ix.zoomMode == Zoom_FitWindow && ix.imageReady == GetSingleFrame_Success)
+    const bool live = ix.camStreamMode == 1;
+    const QSize frame = live ? liveFrameSize : QSize(ix.FrameW_Last, ix.FrameH_Last);
+    if(ix.zoomMode == Zoom_SpecifyScaling && !frame.isEmpty())
     {
-        displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
+        const auto *thumb = managerMenu->ui->img_screenView;
+        const QSize viewport = scrollArea_ImgShow->viewport()->size();
+        auto *horizontal = live ? ui->horizontalScrollBar_ImgShow : scrollArea_ImgShow->horizontalScrollBar();
+        auto *vertical = live ? ui->verticalScrollBar_ImgShow : scrollArea_ImgShow->verticalScrollBar();
+        const int x = qRound(double(viewBoxCX) / thumb->width() * frame.width() * ix.scaleFactor
+                             - viewport.width() / 2.0);
+        const int y = qRound(double(viewBoxCY) / thumb->height() * frame.height() * ix.scaleFactor
+                             - viewport.height() / 2.0);
+        horizontal->setValue(x);
+        vertical->setValue(y);
+        ix.showLabelX = horizontal->value();
+        ix.showLabelY = vertical->value();
     }
+    updateScreenViewBox();
+    if(ix.zoomMode == Zoom_FitWindow && ix.imageReady == GetSingleFrame_Success &&
+       ix.camStreamMode == 0 && ix.lastWorkMode != WorkMode_Focus &&
+       !mainMenuBar->actOpenVideo->property("videoOpen").toBool())
+        displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
 }
 
 void EZCAP::resizeEvent(QResizeEvent *)
 {
-    screenViewBoxResize(); // window resize, then screenview box redraw...
+    if(ImgView.empty()) return;
+    if(ix.zoomMode == Zoom_FitWindow)
+        screenViewBoxResize();
+    else
+        updateScreenViewBox();
 }
 
 /**
@@ -10143,33 +10668,8 @@ bool EZCAP::eventFilter(QObject *target, QEvent *event)
         {
             ix.showLabelW = ui->label_ImgShow->width();
             ix.showLabelH = ui->label_ImgShow->height();
-            if((double)ix.RoiW_Last * ix.scaleFactor <= ix.showLabelW || ix.zoomMode == Zoom_FitWindow || ix.zoomMode == Zoom_FillWindow)
-            {
-                ui->horizontalScrollBar_ImgShow->setMinimum(0);
-                ui->horizontalScrollBar_ImgShow->setMaximum(0);
-            }
-            else
-            {
-                ui->horizontalScrollBar_ImgShow->setMaximum((double)ix.RoiW_Last * ix.scaleFactor - ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setPageStep(ix.showLabelW);
-                ui->horizontalScrollBar_ImgShow->setValue(ix.showLabelX);
-            }
-            if((double)ix.RoiH_Last * ix.scaleFactor <= ix.showLabelH || ix.zoomMode == Zoom_FitWindow || ix.zoomMode == Zoom_FillWindow)
-            {
-                ui->verticalScrollBar_ImgShow->setMinimum(0);
-                ui->verticalScrollBar_ImgShow->setMaximum(0);
-            }
-            else
-            {
-                ui->verticalScrollBar_ImgShow->setMaximum((double)ix.RoiH_Last * ix.scaleFactor - ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setPageStep(ix.showLabelH);
-                ui->verticalScrollBar_ImgShow->setValue(ix.showLabelY);
-            }
-
-//            if(ix.isConnected && !ImgBase.empty())
-//            {
-//                displaySingleFrame(ix.FrameW_Last, ix.FrameH_Last, ix.ImgData_Last);
-//            }
+            adjustScrollBar(liveFrameSize.isEmpty() ? ix.RoiW_Last : liveFrameSize.width(),
+                            liveFrameSize.isEmpty() ? ix.RoiH_Last : liveFrameSize.height());
         }
 
         //鼠标移动进入label_ImgShow区域，设置鼠标跟踪有效
@@ -10312,6 +10812,7 @@ bool EZCAP::eventFilter(QObject *target, QEvent *event)
                 mainLayout->removeWidget(ui->statusBar);
                 mainMenuBar->setVisible(false);
                 ui->statusBar->setVisible(false);
+                pixelHistogram->hide();
                 ui->horizontalScrollBar_ImgShow->setVisible(false);
                 ui->verticalScrollBar_ImgShow->setVisible(false);
 
@@ -10331,6 +10832,11 @@ bool EZCAP::eventFilter(QObject *target, QEvent *event)
                 mainLayout->addWidget(ui->statusBar, BorderLayout::South);
                 mainMenuBar->setVisible(true);
                 ui->statusBar->setVisible(true);
+                if(pixelHistogramAction->isChecked())
+                {
+                    pixelHistogram->setHistogram(frameHistogram);
+                    pixelHistogram->show();
+                }
 
                 this->showNormal();
                 ix.zoomMode = ix.lastZoomMode;
@@ -10468,6 +10974,7 @@ Mat EZCAP::QImageToMat(const QImage *qImage)
  */
 void EZCAP::currentWorkingModeChanged(int workmode)
 {
+    clearFrameHistogram();
     uint32_t ret = QHYCCD_ERROR;
 
     switch(workmode)
@@ -10527,10 +11034,14 @@ void EZCAP::currentWorkingModeChanged(int workmode)
                 }
             }
 
-            managerMenu->ui->grpBox_Roi->setVisible(true);
+            managerMenu->ui->grpBox_Roi->setVisible(false);   //Region of Interest 面板已隐藏
             cv::Mat ImgRoiTemp = cv::Mat::zeros(cv::Size(managerMenu->ui->img_Roi->width(), managerMenu->ui->img_Roi->height()), CV_8UC3);
             QImage *RoiQImg = MatToQImage(ImgRoiTemp);
-            managerMenu->ui->img_Roi->setPixmap(QPixmap::fromImage(*RoiQImg));
+            if(RoiQImg != NULL)
+            {
+                managerMenu->ui->img_Roi->setPixmap(QPixmap::fromImage(*RoiQImg));
+                delete RoiQImg;
+            }
             ImgRoiTemp.release();
 
             managerMenu->ui->comboBox_RoiSaved->blockSignals(true);
@@ -10580,7 +11091,7 @@ void EZCAP::currentWorkingModeChanged(int workmode)
         break;
     case WorkMode_Capture:
         {
-            if(managerMenu->ui->comboBox_color_capture->currentText() == "ON")
+            if(managerMenu->ui->comboBox_color_capture->currentIndex() == 0)
                 ix.IsCvtColor = true;
             else
                 ix.IsCvtColor = false;
@@ -10672,10 +11183,14 @@ void EZCAP::currentWorkingModeChanged(int workmode)
                 }
             }
 
-            managerMenu->ui->grpBox_Roi->setVisible(true);
+            managerMenu->ui->grpBox_Roi->setVisible(false);   //Region of Interest 面板已隐藏
             cv::Mat ImgRoiTemp = cv::Mat::zeros(cv::Size(managerMenu->ui->img_Roi->width(), managerMenu->ui->img_Roi->height()), CV_8UC3);
             QImage *RoiQImg = MatToQImage(ImgRoiTemp);
-            managerMenu->ui->img_Roi->setPixmap(QPixmap::fromImage(*RoiQImg));
+            if(RoiQImg != NULL)
+            {
+                managerMenu->ui->img_Roi->setPixmap(QPixmap::fromImage(*RoiQImg));
+                delete RoiQImg;
+            }
             ImgRoiTemp.release();
 
             managerMenu->ui->comboBox_RoiSaved->blockSignals(true);
@@ -10776,40 +11291,32 @@ void EZCAP::goFocusCenter()
 void EZCAP::getImageInfo(unsigned char *Buf,int ImageWidth,int ImageHeight, int startX,int startY,int sizeX,int sizeY, float &std,float &rms,double &max,double &min)
 {
     //输入16位图像尺寸和图像缓冲区，以及局部图像开始位置和长宽，输出方差，平均值，最大值，最小值
-    Scalar RMS,STD;
-    Mat FitImg;
+    rms = 0;
+    std = 0;
+    min = 0;
+    max = 0;
 
-    if(sizeX > 0 && sizeY > 0)
-    {
-        FitImg.create(Size(ImageWidth, ImageHeight), CV_16UC1);
-        FitImg.data = Buf;
+    if(Buf == NULL || ImageWidth <= 0 || ImageHeight <= 0 || sizeX <= 0 || sizeY <= 0)
+        return;
 
-        if(startX + sizeX > ImageWidth || startY + sizeY > ImageHeight)
-        {
-            rms = 0;
-            std = 0;
-        }
-        else
-        {
-            Mat ROI;
-            ROI = FitImg(Rect(startX, startY, sizeX, sizeY));
-            meanStdDev(ROI, RMS, STD);
-            minMaxLoc(ROI, &min, &max);
-            ROI.release();
+    //startX/startY/sizeX/sizeY 来自 SDK 的过扫区（uint32 转 int 可能为负），也可能还是
+    //上一台相机的尺寸：越界时一律跳过。这些值若直接交给 cv::Rect，OpenCV 断言失败会抛
+    //异常并终止进程（切换相机后进入实时模式时崩溃的根因之一）。
+    if(startX < 0 || startY < 0
+       || qint64(startX) + sizeX > ImageWidth
+       || qint64(startY) + sizeY > ImageHeight)
+        return;
 
-            rms=RMS.val[0];
-            std=STD.val[0];
-        }
+    //只构造 Mat 头指向调用者的缓冲区；原来的 create() 后再覆盖 data 会白分配一整幅图像
+    Mat FitImg(ImageHeight, ImageWidth, CV_16UC1, Buf);
+    Mat ROI = FitImg(Rect(startX, startY, sizeX, sizeY));
 
-        FitImg.release();
-    }
-    else
-    {
-        rms = 0;
-        std = 0;
-        min = 0;
-        max = 0;
-    }
+    Scalar RMS, STD;
+    meanStdDev(ROI, RMS, STD);
+    minMaxLoc(ROI, &min, &max);
+
+    rms = RMS.val[0];
+    std = STD.val[0];
 }
 
 /**
@@ -10881,8 +11388,57 @@ QString EZCAP::AutoFileName()
 //******************************************************************************************************************************
 // *     线程ExecutePlanTable          执行计划任务表
 // *****************************************************************************************************************************
+//计划任务下发曝光时用的文本格式：保留 decimals 位小数，去掉末尾多余的 0
+static QString formatPlannerExposureText(double value, int decimals)
+{
+    QString text = QString::number(value, 'f', decimals);
+    while(text.endsWith(QLatin1Char('0')))
+        text.chop(1);
+    if(text.endsWith(QLatin1Char('.')))
+        text.chop(1);
+    return text.isEmpty() ? QStringLiteral("0") : text;
+}
+
 IplImage *imgsum,*imgcur,*imgavg,*imgresult,*imgblack;
 bool darkframeflag = false;
+int plannerSaveFormat = 0;   /*计划任务保存格式：0 FIT / 1 TIF / 2 PNG / 3 RAW*/
+
+/*
+ * 计划拍摄的平均/相减缓冲（imgcur/imgsum/imgavg/imgresult/imgblack）是全局的，
+ * 以前只在为 NULL 时创建、从不解�放，也不检查尺寸：
+ * 一旦相机/ROI/bin/读出模式变化导致帧尺寸改变，cvAcc/cvSub 就会写越界，破坏堆内存，
+ * 表现为之后在无关位置（例如保存图像时）崩溃。
+ * 这里统一按当前帧尺寸创建/重建，并在计划结束时释放。
+ */
+static IplImage *ensurePlanImage(IplImage *&image, int depth, int width, int height)
+{
+    if(width <= 0 || height <= 0)
+        return NULL;
+
+    if(image != NULL &&
+       (image->width != width || image->height != height || image->depth != depth))
+    {
+        cvReleaseImage(&image);
+    }
+
+    if(image == NULL)
+    {
+        image = cvCreateImage(cvSize(width, height), depth, 1);
+        if(image != NULL)
+            cvZero(image);
+    }
+
+    return image;
+}
+
+static void releasePlanImages()
+{
+    if(imgcur    != NULL) cvReleaseImage(&imgcur);
+    if(imgsum    != NULL) cvReleaseImage(&imgsum);
+    if(imgavg    != NULL) cvReleaseImage(&imgavg);
+    if(imgresult != NULL) cvReleaseImage(&imgresult);
+    if(imgblack  != NULL) cvReleaseImage(&imgblack);
+}
 
 void ExecutePlanTable::run()
 {
@@ -10900,20 +11456,27 @@ void ExecutePlanTable::run()
         //读取Script.ini中的内容
         QString path_script;
         bool c_enable;//该项任务是否执行
-        int c_exp;    //该项任务设置的曝光时间
+        double c_exp; //该项任务设置的曝光时间，单位毫秒（可带小数）
         int c_cfwPos;  //   色轮位置
         int c_repeat; //   重复次数
         int c_bin;    //   bin模式
-        int c_delay;  //   等待时间
+        double c_delay; //  等待时间，单位秒（可带小数）
         QString namez;
         int c_loop;  //任务循环次数
         int c_total; //计划表中任务总条目数
         int c_Gain;//增益 注意这个增益是百分比
+        int c_Offset;//偏置/offset
         bool c_avg_enable;//该项任务执行后，是否平均输出（仅仅输出平均后的项目）
         bool c_subblack_enable;//是否减去暗场，有个前提，不含FPN噪声的暗场必须存在
         bool c_subbias_enable;//是否减去bias场
 
         QString tempStr = "";
+
+        //计划任务的保存格式（planner 的 Auto Save Format 下拉框决定）：0 FIT / 1 TIF / 2 PNG / 3 RAW
+        QString saveExt = ".fit";
+        if(plannerSaveFormat == 1)      saveExt = ".tif";
+        else if(plannerSaveFormat == 2) saveExt = ".png";
+        else if(plannerSaveFormat == 3) saveExt = ".raw";
 
         char biasfilename[1024];
         char blackfilename[1024];
@@ -10939,11 +11502,12 @@ void ExecutePlanTable::run()
                 configIniRead->beginGroup("CAP" + QString::number(iTask));
                 c_enable = configIniRead->value("Enabled", false).toBool();
                 c_bin = configIniRead->value("BIN", 1).toInt();
-                c_exp = configIniRead->value("EXP", 1).toInt();
+                c_exp = configIniRead->value("EXP", 1).toDouble();
                 c_repeat = configIniRead->value("Repeat", 1).toInt();
                 c_cfwPos = configIniRead->value("CFW", 0).toInt();
-                c_delay = configIniRead->value("Delay", 0).toInt();
+                c_delay = configIniRead->value("Delay", 0).toDouble();
                 c_Gain = configIniRead->value("Gain", 0).toInt();
+                c_Offset = configIniRead->value("Offset", 0).toInt();
                 c_avg_enable = configIniRead->value("AVGEnabled", false).toBool();
                 c_subblack_enable = configIniRead->value("SubBlackEnabled", false).toBool();
                 c_subbias_enable = configIniRead->value("SubBiasEnabled", false).toBool();
@@ -10952,8 +11516,19 @@ void ExecutePlanTable::run()
                 memset(biasfilename,'\0',1024);
                 sprintf(biasfilename,"./Bias/%s.fit",camid);
 
-                memset(blackfilename,'\0',1024);
-                sprintf(blackfilename,"./Black/%s-BIN%d-EXP%d-Gain%d.fit",camid,c_bin,c_exp,c_Gain);
+                {
+                    //注意：c_exp 的单位是毫秒，命名统一用秒
+                    const QString blackName = calibrationImageFileName(
+                            "./Black", saveExt, ix.CamID,
+                            c_bin, c_bin, c_exp / 1000.0, c_Gain, c_Offset,
+                            (int)ix.FrameB, (int)ix.FrameC,
+                            (int)ix.FrameW, (int)ix.FrameH,
+                            (int)ix.ReadMode, ix.Temp_Now);
+
+                    const QByteArray blackBytes = blackName.toLocal8Bit();
+                    memset(blackfilename, '\0', 1024);
+                    strncpy(blackfilename, blackBytes.constData(), sizeof(blackfilename) - 1);
+                }
 
                 if(c_enable)
                 {
@@ -10987,6 +11562,10 @@ void ExecutePlanTable::run()
                     if(ix.Gain_Fun)
                         managerMenu->ui->hSlider_Gain_capture->setValue(c_Gain);
 
+                    //-----------------------------Offset setting-------------------------------
+                    if(ix.Offset_Fun)
+                        managerMenu->ui->hSlider_Offset_capture->setValue(c_Offset);
+
                     //-----------------------------bin mode setting-----------------------------
                     if(c_bin == 1 && ix.Bin11_Fun)
                         managerMenu->ui->bin1x1->setChecked(true);
@@ -11015,21 +11594,50 @@ void ExecutePlanTable::run()
                     }
 
                     //-----------------------------exposure time setting-----------------------------
+                    //c_exp 单位是毫秒且允许小数（1 µs = 0.001 ms）；滑条只能取整数，
+                    //所以设完滑条后还要把精确值写回输入框，采集时读的是输入框文本。
                     if(c_exp >= 1200000)
                     {
                         managerMenu->ui->comBoxSingleUnit->setCurrentText("20~180 min");
-                        managerMenu->ui->hSlider_exposure_capture->setValue(c_exp/1000/60);
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(true);
+                        managerMenu->ui->hSlider_exposure_capture->setValue(qRound(c_exp/1000/60));
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(false);
+                        managerMenu->ui->lineEdit_exposure_capture->setText(
+                                    formatPlannerExposureText(c_exp / 60000.0, 9));
                     }
                     else if (c_exp >= 1000)
                     {
                         managerMenu->ui->comBoxSingleUnit->setCurrentText("1~1200 s");
-                        managerMenu->ui->hSlider_exposure_capture->setValue(c_exp/1000);
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(true);
+                        managerMenu->ui->hSlider_exposure_capture->setValue(qRound(c_exp/1000));
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(false);
+                        managerMenu->ui->lineEdit_exposure_capture->setText(
+                                    formatPlannerExposureText(c_exp / 1000.0, 6));
+                    }
+                    else if (c_exp >= 1.0)
+                    {
+                        managerMenu->ui->comBoxSingleUnit->setCurrentText("1~1000 ms");
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(true);
+                        managerMenu->ui->hSlider_exposure_capture->setValue(qRound(c_exp));
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(false);
+                        managerMenu->ui->lineEdit_exposure_capture->setText(
+                                    formatPlannerExposureText(c_exp, 3));
                     }
                     else
                     {
-                        managerMenu->ui->comBoxSingleUnit->setCurrentText("1~1000 ms");
-                        managerMenu->ui->hSlider_exposure_capture->setValue(c_exp);
+                        //亚毫秒曝光（例如 Bias 的最短曝光）必须切到 us 单位，
+                        //否则 ms 滑条最小值为 1，会把实际曝光抬到 1 ms。
+                        managerMenu->ui->comBoxSingleUnit->setCurrentText("1~1000 us");
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(true);
+                        managerMenu->ui->hSlider_exposure_capture->setValue(qRound(c_exp * 1000.0));
+                        managerMenu->ui->hSlider_exposure_capture->blockSignals(false);
+                        managerMenu->ui->lineEdit_exposure_capture->setText(
+                                    formatPlannerExposureText(c_exp * 1000.0, 3));
                     }
+
+                    //平均采集时每个任务都要从零开始累加，否则连续拍多次会串数据
+                    if(c_avg_enable && imgsum != NULL)
+                        cvZero(imgsum);
 
                     //-----------------------------start repeat capture and save image-----------------------------
                     for (int iRP = 0; iRP < c_repeat; iRP++)
@@ -11039,13 +11647,13 @@ void ExecutePlanTable::run()
 
 #ifdef Q_OS_WIN32
                         QString savePath;
-                        if(planner_dialog->ui->pBtn_folder_planner->text().compare("Folder") == 0 )
+                        if(planner_dialog->ui->pBtn_folder_planner->property("folderPath").toString().isEmpty())
                         {
                             savePath = QCoreApplication::applicationDirPath();
                         }
                         else
                         {
-                            savePath = planner_dialog->ui->pBtn_folder_planner->text();
+                            savePath = planner_dialog->ui->pBtn_folder_planner->property("folderPath").toString();
                         }
                         DiskTools *dt = new DiskTools;
                         quint64 freeSpace = dt->getDiskFreeSpace(savePath);
@@ -11059,24 +11667,24 @@ void ExecutePlanTable::run()
                         if (c_loop > 1)
                         {
                             QString unit = "";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "1~1000 us") unit = "us";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "1~1000 ms") unit = "ms";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "1~1200 s")  unit = "s";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "20~180 min") unit = "min";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 0) unit = "us";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 1) unit = "ms";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 2)  unit = "s";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 3) unit = "min";
                             namez = configIniRead->value("/ScriptName/FileName").toString().trimmed() + "-" + QString::number(iTask) + "-" +
                                     QString::number(managerMenu->ui->hSlider_exposure_capture->value()) + unit +
-                                    "-" + QString::number(iRP + 1) + "-CFW" + QString::number(c_cfwPos) + "-Loop" + QString::number(LP) + ".fit";
+                                    "-" + QString::number(iRP + 1) + "-CFW" + QString::number(c_cfwPos) + "-Loop" + QString::number(LP) + saveExt;
                         }
                         else
                         {
                             QString unit = "";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "1~1000 us") unit = "us";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "1~1000 ms") unit = "ms";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "1~1200 s")  unit = "s";
-                            if(managerMenu->ui->comBoxSingleUnit->currentText() == "20~180 min") unit = "min";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 0) unit = "us";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 1) unit = "ms";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 2)  unit = "s";
+                            if(managerMenu->ui->comBoxSingleUnit->currentIndex() == 3) unit = "min";
                             namez = configIniRead->value("/ScriptName/FileName").toString().trimmed() + "-" + QString::number(iTask) + "-" +
                                     QString::number(managerMenu->ui->hSlider_exposure_capture->value()) + unit +
-                                    "-" + QString::number(iRP + 1) + "-CFW" + QString::number(c_cfwPos) + ".fit";
+                                    "-" + QString::number(iRP + 1) + "-CFW" + QString::number(c_cfwPos) + saveExt;
                         }
 
 
@@ -11136,31 +11744,60 @@ void ExecutePlanTable::run()
                         }
 
 
+                        //诊断：打印本帧的灰度范围，用来区分"相机没给数据"和"平均/保存算错"
+                        if(ix.FrameB == 16 && ix.FrameC == 1 &&
+                           (iRP == 0 || (iRP + 1) == c_repeat))
+                        {
+                            cv::Mat diagFrame((int)ix.FrameH, (int)ix.FrameW, CV_16UC1, ix.ImgData);
+                            double diagMin = 0.0, diagMax = 0.0;
+                            cv::minMaxLoc(diagFrame, &diagMin, &diagMax);
+                            qCritical() << "planner frame diag:"
+                                        << "frame" << iRP + 1 << "/" << c_repeat
+                                        << "state" << (int)ix.imageReady
+                                        << "size" << (int)ix.FrameW << (int)ix.FrameH
+                                        << "bits" << (int)ix.FrameB << "ch" << (int)ix.FrameC
+                                        << "min" << diagMin << "max" << diagMax
+                                        << "exp(ms)" << c_exp
+                                        << "shutter" << ix.MechanicalShutterMode
+                                        << "canShutter" << ix.canMechanicalShutter
+                                        << "forceAvg" << planner_dialog->forceAverageForDark;
+                        }
+
                         if(!planner_dialog->ui->checkBox_disableAutoSave->isChecked())
                         {
                             //this will need a flag in panel for turning on OR turning off this function
                             if(c_avg_enable)
                             {
                                 qDebug() << "enable average function" << QT_ENDL;
-                                if(imgcur == NULL)
+                                //按当前帧尺寸创建/重建平均缓冲
+                                imgcur = ensurePlanImage(imgcur, IPL_DEPTH_16U, (int)ix.FrameW, (int)ix.FrameH);
+                                imgsum = ensurePlanImage(imgsum, IPL_DEPTH_32F, (int)ix.FrameW, (int)ix.FrameH);
+                                imgavg = ensurePlanImage(imgavg, IPL_DEPTH_16U, (int)ix.FrameW, (int)ix.FrameH);
+
+                                if(imgcur == NULL || imgsum == NULL || imgavg == NULL)
                                 {
-                                    imgcur = cvCreateImage(cvSize(ix.FrameW,ix.FrameH),IPL_DEPTH_16U,1);
-                                    cvZero(imgcur);
+                                    qCritical() << "planner: create averaging buffers failed"
+                                                << (int)ix.FrameW << (int)ix.FrameH;
+                                    ix.plannerState = PlannerStatus_Stop;
+                                    break;
                                 }
 
-                                if(imgsum == NULL)
+                                //帧字节数不能超过 ix.ImgData 的分配大小
+                                if((size_t)imgcur->imageSize > (size_t)ix.ImageW_Max * (size_t)ix.ImageH_Max * 2 * 3)
                                 {
-                                    imgsum = cvCreateImage(cvSize(ix.FrameW,ix.FrameH),IPL_DEPTH_32F,1);
-                                    cvZero(imgsum);
+                                    qCritical() << "planner: frame larger than ImgData buffer"
+                                                << imgcur->imageSize
+                                                << (size_t)ix.ImageW_Max * (size_t)ix.ImageH_Max * 2 * 3;
+                                    ix.plannerState = PlannerStatus_Stop;
+                                    break;
                                 }
 
-                                if(imgavg == NULL)
-                                {
-                                    imgavg = cvCreateImage(cvSize(ix.FrameW,ix.FrameH),IPL_DEPTH_16U,1);
-                                    cvZero(imgavg);
-                                }
+                                
 
-                                memcpy(imgcur->imageData,ix.ImgData,imgcur->imageSize);
+                                //把本帧采集数据拷进 imgcur 再累加：
+                                //减 Bias / 减 Black 的两个分支已经把处理结果写回 ix.ImgData，这里直接取用。
+                                //（这一步在改成按实际帧尺寸重建缓冲时被漏掉了，导致平均结果恒为全零）
+                                memcpy(imgcur->imageData, ix.ImgData, imgcur->imageSize);
 
                                 cvAcc(imgcur,imgsum);
 
@@ -11168,25 +11805,61 @@ void ExecutePlanTable::run()
                                 {
                                     cvConvertScale(imgsum,imgavg,1.0/c_repeat);
 
-                                    if(iTask == 1)
+                                    //平均结果全为 0 说明这一轮没有拿到有效数据（采集失败/缓冲未填充）。
+                                    //这里只记日志、照旧写盘：文件是否可用交给用户判断，日志负责留证据。
+                                    double avgMax = 0.0;
+                                    cvMinMaxLoc(imgavg, NULL, &avgMax, NULL, NULL, NULL);
+                                    if(avgMax <= 0.0)
+                                    {
+                                        qCritical() << "planner: averaged frame is empty (all zero)"
+                                                    << (int)ix.FrameW << (int)ix.FrameH
+                                                    << "repeat" << c_repeat
+                                                    << "darkframeflag" << darkframeflag;
+                                    }
+
+                                    if(darkframeflag)//暗场工具：按指定目录与格式保存校正帧
+                                    {
+                                        QString outDir = planner_dialog->calSaveDir;
+                                        if(outDir.isEmpty())
+                                            outDir = QStringLiteral("./Black");
+
+                                        //注意：c_exp 的单位是毫秒，命名统一用秒
+                                        const QString outName = calibrationImageFileName(
+                                                outDir, saveExt, ix.CamID,
+                                                c_bin, c_bin, c_exp / 1000.0, c_Gain, c_Offset,
+                                                (int)ix.FrameB, (int)ix.FrameC,
+                                                (int)ix.FrameW, (int)ix.FrameH,
+                                                (int)ix.ReadMode, ix.Temp_Now);
+
+                                        qCritical() << "planner dark save:" << outName
+                                                    << (int)ix.FrameW << (int)ix.FrameH
+                                                    << "format" << plannerSaveFormat
+                                                    << "imgavg" << (quintptr)imgavg
+                                                    << (imgavg != NULL ? imgavg->imageSize : 0);
+
+                                        const bool saved = mainWidget->savePlannerImage(
+                                                outName, plannerSaveFormat,
+                                                (const unsigned char *)imgavg->imageData);
+
+                                        qCritical() << "planner dark save result:" << saved;
+
+                                        g_lastCalibrationSavedPath = saved ? outName : QString();
+                                    }
+                                    else if(iTask == 1)
                                     {
                                         fitHeader_dialog->FITWrite(biasfilename, (unsigned char *)imgavg->imageData);
                                     }
-                                    else if(iTask > 1 && darkframeflag)
-                                    {
-                                        fitHeader_dialog->FITWrite(blackfilename, (unsigned char *)imgavg->imageData);
-                                    }
                                     else
                                     {
-                                        //sava Image as fit
-                                        fitHeader_dialog->FITWrite(namez, ix.ImgData);
+                                        //按选择的格式保存图像
+                                        mainWidget->savePlannerImage(namez, plannerSaveFormat, ix.ImgData);
                                     }
                                 }
                             }
                             else
                             {
-                                //sava Image as fit
-                                fitHeader_dialog->FITWrite(namez, ix.ImgData);
+                                //按选择的格式保存图像
+                                mainWidget->savePlannerImage(namez, plannerSaveFormat, ix.ImgData);
                             }
                         }
 
@@ -11200,7 +11873,7 @@ void ExecutePlanTable::run()
 
                         //----------------Delay setting----------------------
                         if(c_delay > 0)
-                            QThread::msleep(c_delay*1000);
+                            QThread::msleep(qRound(c_delay*1000));
 
                     }
 
@@ -11225,6 +11898,9 @@ void ExecutePlanTable::run()
 
         //读入完成后删除指针
         delete configIniRead;
+
+        //释放本次计划占用的平均/相减缓冲（约 1 GB），并保证下次按新尺寸重建
+        releasePlanImages();
 
         ix.plannerState = PlannerStatus_Done;
         planner_dialog->ui->status1_planner->setText(tr("Done"));
@@ -11409,7 +12085,8 @@ void EZCAP::stopPumpTimer()
     PumpTimer->stop();
 
     libqhyccd->SetQHYCCDParam(camhandle,CONTROL_SensorChamberCycle_PUMP,0);
-    favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setText("SensorChamberCyclePUMP ON");
+    favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setText(QCoreApplication::translate("Favorite", "SensorChamberCyclePUMP ON"));
+        favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setProperty("pumpOn", false);
     favorite_dialog->ui->pBtn_controlSensorChamberCyclePUMP->setChecked(false);
 
     ix.cyclePUMBStatus = false;
@@ -11569,6 +12246,7 @@ void EZCAP::on_horizontalScrollBar_ImgShow_valueChanged(int value)
 {
     if(value < 0) value = 0;
     ix.showLabelX = value;
+    updateScreenViewBox();
 }
 
 //for live
@@ -11576,4 +12254,5 @@ void EZCAP::on_verticalScrollBar_ImgShow_valueChanged(int value)
 {
     if(value < 0) value = 0;
     ix.showLabelY = value;
+    updateScreenViewBox();
 }

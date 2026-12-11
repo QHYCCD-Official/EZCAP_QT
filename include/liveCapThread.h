@@ -3,6 +3,8 @@
 
 #include <QThread>
 #include <QDateTime>
+#include <atomic>
+#include "frameHistogram.h"
 
 #include "myStruct.h"
 
@@ -15,7 +17,7 @@ public:
 signals:
     void gotFPSData();
     void gotGPSData();
-    void gotHistData();
+    void gotHistData(const FrameHistogram &histogram, quint32 generation);
     void gotShowData();
     void gotSaveData();
     void gotDarkData();
@@ -24,11 +26,12 @@ signals:
 public:
     void run();
     void closeThread();
+    quint32 histogramGeneration() const { return histGeneration.load(); }
 
 private:
     bool quit;
     bool quitted;
-    qint64 timeStart;
+    std::atomic<quint32> histGeneration{0};
     qint64 timeEnd;
     qint64 timeShowStart;
     qint64 timeShowEnd;

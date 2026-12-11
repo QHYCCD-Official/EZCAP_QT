@@ -4,6 +4,8 @@
 #include "outputdebug.h"
 #include <QMenuBar>
 
+class QActionGroup;
+
 class MainMenu : public QMenuBar
 {
     Q_OBJECT
@@ -15,9 +17,11 @@ public:
     void createActions();
     /*创建菜单menu*/
     void createMenus();
+    void setCameraToolsEnabled(bool enabled);
 
     /*主菜单menu或action*/
     QMenu *menuFile;
+    QActionGroup *zoomActions;
 
     QAction *actConnect;
     QAction *actCntLive;
@@ -67,12 +71,6 @@ public:
     QAction *actFitWindow;
     QAction *actFillWindow;
     QAction *actPixelMagnifier;//像素放大镜开关（悬停显示区域放大图、像素值与统计信息）
-    QAction *act0_25X;
-    QAction *act0_5X;
-    QAction *act0_75X;
-    QAction *act1X;
-    QAction *act1_5X;
-    QAction *act2X;
     QAction *actEnglish;
     QAction *actChinese;
     QAction *actJapanese;
@@ -105,6 +103,9 @@ private slots:
 
     void camera_connected();
     void camera_disconnected();
+
+private:
+    QActionGroup *cameraTools;
 
 protected:
 

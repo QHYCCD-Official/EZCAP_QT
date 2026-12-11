@@ -1,8 +1,10 @@
 ﻿#ifndef DLLQHYCCD_H
 #define DLLQHYCCD_H
 #include <QLibrary>
+#include <QRect>
 #include <QDebug>
 #include <qhyccdstruct.h>
+#include "qhyccdemmc.h"
 typedef void qhyccd_handle;
 #define QHYCCD_SUCCESS                  0
 #define QHYCCD_ERROR                    0xFFFFFFFF
@@ -61,7 +63,7 @@ public:
     typedef uint32_t        (__stdcall *QTGetQHYCCDNumberOfReadModes)(qhyccd_handle *,uint32_t *);
     typedef uint32_t        (__stdcall *QTGetQHYCCDReadModeName)(qhyccd_handle *,uint32_t , char*);
     typedef uint32_t        (__stdcall *QTGetQHYCCDReadModeResolution)(qhyccd_handle *,uint32_t , uint32_t *, uint32_t *);
-    typedef uint32_t        (__stdcall *QTGetQHYCCDReadMode)(qhyccd_handle *,uint32_t);
+    typedef uint32_t        (__stdcall *QTGetQHYCCDReadMode)(qhyccd_handle *,uint32_t *);
     typedef double          (__stdcall *QTGetQHYCCDReadingProgress)(qhyccd_handle *);
     typedef uint32_t        (__stdcall *QTGetQHYCCDOverScanArea)(qhyccd_handle *,uint32_t *, uint32_t *, uint32_t *, uint32_t *);
     typedef uint32_t        (__stdcall *QTGetQHYCCDEffectiveArea)(qhyccd_handle *,uint32_t *, uint32_t *, uint32_t *, uint32_t *);
@@ -138,6 +140,11 @@ public:
 
     typedef uint32_t        (__stdcall *QTOutputQHYCCDDebug)(char *);
 
+    typedef uint32_t (__stdcall *QTQHYCCDSetEMMCFrameMode)(qhyccd_handle*, bool);
+    typedef uint32_t (__stdcall *QTQHYCCDGetEMMCFrameInfo)(qhyccd_handle*, QHYCCD_EMMC_FRAME_INFO*);
+    typedef uint32_t (__stdcall *QTQHYCCDPrepareEMMCSave)(qhyccd_handle*, const QHYCCD_EMMC_FRAME_INFO*, uint32_t, QHYCCD_EMMC_PROGRESS, void*);
+    typedef uint32_t (__stdcall *QTQHYCCDFrameOperation)(qhyccd_handle*, QHYCCD_EMMC_FRAME_INFO*, uint32_t, QHYCCD_EMMC_PROGRESS, void*);
+    typedef uint32_t (__stdcall *QTQHYCCDCancelEMMCFrame)(qhyccd_handle*, uint32_t, QHYCCD_EMMC_PROGRESS, void*);
     typedef uint32_t        (__stdcall *QTQHYCCDVendRequestRead)(qhyccd_handle *, uint8_t, uint16_t, uint16_t, uint32_t, uint8_t *);
     typedef uint32_t        (__stdcall *QTQHYCCDVendRequestWrite)(qhyccd_handle *, uint8_t, uint16_t, uint16_t, uint32_t, uint8_t *);
 
@@ -256,6 +263,12 @@ public:
     QTSetQHYCCDDebayerOnOff           SetQHYCCDDebayerOnOff           = NULL;
     QTOutputQHYCCDDebug               OutputQHYCCDDebug               = NULL;
 
+    QTQHYCCDSetEMMCFrameMode QHYCCDSetEMMCFrameMode = NULL;
+    QTQHYCCDGetEMMCFrameInfo QHYCCDGetEMMCFrameInfo = NULL;
+    QTQHYCCDPrepareEMMCSave QHYCCDPrepareEMMCSave = NULL;
+    QTQHYCCDFrameOperation QHYCCDWaitEMMCFrame = NULL;
+    QTQHYCCDFrameOperation QHYCCDPrepareEMMCRetransfer = NULL;
+    QTQHYCCDCancelEMMCFrame QHYCCDCancelEMMCFrame = NULL;
     QTQHYCCDVendRequestRead           QHYCCDVendRequestRead           = NULL;
     QTQHYCCDVendRequestWrite          QHYCCDVendRequestWrite          = NULL;
 
@@ -283,6 +296,8 @@ public:
 
     dllqhyccd();
     ~dllqhyccd();
+
+    QRect effectiveHistogramArea(qhyccd_handle *handle, const QSize &frameSize) const;
 };
 extern dllqhyccd *libqhyccd;
 #endif // DLLQHYCCD_H

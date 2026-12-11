@@ -790,6 +790,24 @@ QPushButton#head_save:checked
     border-image: none;
     background-image: url(:/image/unfoldHead.bmp);
 }
+QPushButton#head_cameraChooser
+{
+    height:20px;
+    border-image: none;
+    color: white;
+    background-image: url(:/image/foldHead.bmp);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-attachment:fixed;
+    text-align: left;
+    border: thin none transparent;
+    margin: -2px 0px 0px 0px;
+}
+QPushButton#head_cameraChooser:checked
+{
+    border-image: none;
+    background-image: url(:/image/unfoldHead.bmp);
+}
 QPushButton#okBtn_cameraChooser,#cancelBtn_cameraChooser:focus
 {
     border-color:rgb(60,157,254);
@@ -1018,10 +1036,19 @@ QRadioButton
 {
     color: #ECECEC;
 }
+QRadioButton:disabled
+{
+    color: #6E6E6E;
+}
 QRadioButton::indicator:checked {
     border-radius:          7px;
 	background-color:       blue;
 	border:                 3px solid white; 
+}
+QRadioButton::indicator:checked:disabled {
+    border-radius:          7px;
+	background-color:       #4A4A4A;
+	border:                 3px solid #808080;
 }
 
 
@@ -1032,9 +1059,17 @@ QCheckBox
 {
     color: #ECECEC;/*rgb(0,255,0);更改字体和选框*/
 }
+QCheckBox:disabled
+{
+    color: #6E6E6E;
+}
 QCheckBox::indicator:checked {
 	background-color:       blue;
 	border:                 3px solid white;	
+}
+QCheckBox::indicator:checked:disabled {
+	background-color:       #4A4A4A;
+	border:                 3px solid #808080;
 }
 
 /***************************************************************************

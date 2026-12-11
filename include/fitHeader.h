@@ -1,4 +1,4 @@
-﻿#ifndef FITHEADER_H
+#ifndef FITHEADER_H
 #define FITHEADER_H
 
 #include <QDialog>
@@ -23,6 +23,13 @@ public:
     bool FITWrite(QString nameStr,unsigned char *Buf);
     bool FITwrite_Common(QString filename, int ImageWidth, int ImageHeight, unsigned char *Buf);
     void FITwrite_Live(QString filename, int ImageWidth, int ImageHeight, int ImageBpp, int ImageChannel, unsigned char *Buf);
+
+    /*
+     * 生成一份 2880 字节对齐的 FITS 头（含 SIMPLE/BITPIX/NAXIS* 等结构关键字和
+     * 表格里用户配置的关键字），供高速存盘线程直接写文件头用。
+     * 只能在 GUI 线程调用（要读表格控件）。
+     */
+    QByteArray buildLiveHeaderBlock(int ImageWidth, int ImageHeight, int ImageBpp, int ImageChannel);
 
     void initFitHeader();
 

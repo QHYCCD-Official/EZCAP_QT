@@ -34,7 +34,7 @@ About::About(QWidget *parent, const QString ver, const QString releaseTime) :
 
     ui->label_version->setText(QString("EZCAP_Qt %1").arg(verNum));
     ui->label_version->setFont(QFont("Tahoma", 11,  QFont::Bold));
-    ui->label_release->setText(QString("Release on %1").arg(releaseDate));
+    ui->label_release->setText(tr("Release on %1").arg(releaseDate));
     ui->label_release->setFont(QFont("Tahoma"));
 
 
@@ -80,14 +80,14 @@ void About::resetUI()
     ui->retranslateUi(this);
 
     ui->label_version->setText(QString("EZCAP_Qt %1").arg(verNum));
-    ui->label_release->setText(QString("Release on %1").arg(releaseDate));
+    ui->label_release->setText(tr("Release on %1").arg(releaseDate));
 
 
     try
     {
     uint32_t year,month,day,subday;
     libqhyccd->GetQHYCCDSDKVersion(&year,&month,&day,&subday);
-    ui->label_SDKVERSION->setText(QString("with QHYCCD SDK Version:%1-%2-%3-%4").arg(year).arg(month).arg(day).arg(subday));
+    ui->label_SDKVERSION->setText(tr("with QHYCCD SDK Version: %1-%2-%3-%4").arg(year).arg(month).arg(day).arg(subday));
     }
     catch(QException e)
     {

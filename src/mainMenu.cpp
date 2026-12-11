@@ -31,7 +31,7 @@ MainMenu::MainMenu(QWidget *parent) :
     menuPlanner->setEnabled(false);
     menuImageProcess->setEnabled(false);
     menuCameraSetup->setEnabled(false);
-    menuTools->setEnabled(false);
+    setCameraToolsEnabled(false);
     menuZoom->setEnabled(false);
     actOpenFolder->setVisible(false);
     actSaveJPG->setVisible(false);
@@ -45,6 +45,11 @@ MainMenu::MainMenu(QWidget *parent) :
     actSaveTHPFile->setVisible(true);
     actPHDLink->setVisible(false);
     actOtherCameraSetup->setVisible(false);
+}
+
+void MainMenu::setCameraToolsEnabled(bool enabled)
+{
+    cameraTools->setEnabled(enabled);
 }
 
 MainMenu::~MainMenu()
@@ -255,36 +260,6 @@ MainMenu::~MainMenu()
         delete actFillWindow;
         actFillWindow = NULL;
     }
-    if(act0_25X)
-    {
-        delete act0_25X;
-        act0_25X = NULL;
-    }
-    if(act0_5X)
-    {
-        delete act0_5X;
-        act0_5X = NULL;
-    }
-    if(act0_75X)
-    {
-        delete act0_75X;
-        act0_75X = NULL;
-    }
-    if(act1X)
-    {
-        delete act1X;
-        act1X = NULL;
-    }
-    if(act1_5X)
-    {
-        delete act1_5X;
-        act1_5X = NULL;
-    }
-    if(act2X)
-    {
-        delete act2X;
-        act2X = NULL;
-    }
     if(actPixelMagnifier)
     {
         delete actPixelMagnifier;
@@ -450,7 +425,6 @@ void MainMenu::createActions()
 
     actFrameToolCapCal = new QAction(tr("CapCalibration"),this);
     actFrameToolCal = new QAction(tr("FrameCalibration"),this);
-    actFrameToolCal->setCheckable(true);
 
     actCorrectCenter = new QAction(tr("Correct Center"), this);
     actUpgrade = new QAction(tr("Upgrade"), this);
@@ -469,22 +443,10 @@ void MainMenu::createActions()
     actImgMirrorV   = new QAction(tr("MirrorV"),   this);
     actImgMirrorV->setCheckable(true);
 
-    act1X = new QAction("1X", this);
-    act1X->setCheckable(true);
     actFitWindow = new QAction(tr("Fit Window"), this);
     actFitWindow->setCheckable(true);
     actFillWindow = new QAction(tr("Fill Window"), this);
     actFillWindow->setCheckable(true);
-    act0_75X = new QAction("0.75X", this);
-    act0_75X->setCheckable(true);
-    act0_5X = new QAction("0.5X", this);
-    act0_5X->setCheckable(true);
-    act0_25X = new QAction("0.25X", this);
-    act0_25X->setCheckable(true);
-    act1_5X = new QAction("1.5X", this);
-    act1_5X->setCheckable(true);
-    act2X = new QAction("2X", this);
-    act2X->setCheckable(true);
 
     actPixelMagnifier = new QAction(tr("Pixel Magnifier"), this);
     actPixelMagnifier->setCheckable(true);
@@ -593,21 +555,37 @@ void MainMenu::createMenus()
 
     /*Tools*/
     menuTools = new QMenu(tr("Tools"));
-    menuTools->addAction(actFrameToolCapCal);
+    menuTools->addAction(actFrameToolCapCal);   //校正帧拍摄入口，两种模式都打开 darkFrameTool
     menuTools->addAction(actFrameToolCal);
     menuTools->addAction(actCorrectCenter);
+    actCorrectCenter->setVisible(false);    //连续模式不再提供 Correct Center 入口
     menuTools->addAction(actUpgrade);
+    cameraTools = new QActionGroup(this);
+    cameraTools->setExclusive(false);
+    cameraTools->addAction(actFrameToolCapCal);
+    cameraTools->addAction(actFrameToolCal);
+    cameraTools->addAction(actCorrectCenter);
+    cameraTools->addAction(actUpgrade);
 
     /*zoom菜单*/
     menuZoom = new QMenu(tr("Zoom"));
-    menuZoom->addAction(act1X);
     menuZoom->addAction(actFitWindow);
     menuZoom->addAction(actFillWindow);
-    menuZoom->addAction(act0_75X);
-    menuZoom->addAction(act0_5X);
-    menuZoom->addAction(act0_25X);
-    menuZoom->addAction(act1_5X);
-    menuZoom->addAction(act2X);
+    zoomActions = new QActionGroup(menuZoom);
+    zoomActions->addAction(actFitWindow);
+    zoomActions->addAction(actFillWindow);
+    zoomActions->setExclusive(true);
+    actFitWindow->setChecked(true);
+
+    menuZoom->addSeparator();
+    const int percentages[] = {25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400, 600, 800};
+    for(int percent : percentages)
+    {
+        auto *action = menuZoom->addAction(QString::number(percent) + '%');
+        action->setCheckable(true);
+        action->setData(percent);
+        zoomActions->addAction(action);
+    }
     menuZoom->addSeparator();
     menuZoom->addAction(actPixelMagnifier);
     /*language菜单*/
@@ -640,18 +618,6 @@ void MainMenu::createMenus()
     actTestPumpV2_second->setShortcut(QKeySequence("Alt+I"));
 
     //设置zoom子菜单项互斥
-    QActionGroup *zoomGrp = new QActionGroup(menuZoom);
-    zoomGrp->addAction(act0_5X);
-    zoomGrp->addAction(act0_25X);
-    zoomGrp->addAction(act0_75X);
-    zoomGrp->addAction(act1X);
-    zoomGrp->addAction(act1_5X);
-    zoomGrp->addAction(act2X);
-    zoomGrp->addAction(actFitWindow);
-    zoomGrp->addAction(actFillWindow);
-    zoomGrp->setExclusive(true);
-    actFitWindow->setChecked(true);
-//    act1X->setChecked(true);
     //设置language子菜单项互斥
     QActionGroup *languageGrp = new QActionGroup(menuLanguage);
     languageGrp->addAction(actEnglish);    
@@ -780,7 +746,7 @@ void MainMenu::camera_connected()
     this->actToolTrigger->setVisible(triggerAvailable);
     this->actFrameToolCapCal->setVisible(true);
     this->actFrameToolCal->setVisible(true);
-    this->actCorrectCenter->setVisible(ix.camStreamMode);
+    this->actCorrectCenter->setVisible(false);   //连续模式下隐藏 Correct Center
     this->actFavorite->setVisible(true);
     actOtherCameraSetup->setVisible(true);
 
@@ -790,7 +756,7 @@ void MainMenu::camera_connected()
         this->menuPlanner->setEnabled(true);
         this->menuImageProcess->setEnabled(false);
         this->menuCameraSetup->setEnabled(true);
-        this->menuTools->setEnabled(true);
+        setCameraToolsEnabled(true);
         this->menuZoom->setEnabled(true);
 
         this->actConnect->setText(tr("Disconnect"));
@@ -818,7 +784,7 @@ void MainMenu::camera_connected()
         this->actNoiseAnalyse->setVisible(false);
         this->actBatchProcess->setVisible(false);
         this->menuCameraSetup->setEnabled(true);
-        this->menuTools->setEnabled(true);
+        setCameraToolsEnabled(true);
         this->menuZoom->setEnabled(true);
 
         this->actCntLive->setText(tr("Disconnect"));
@@ -861,7 +827,7 @@ void MainMenu::camera_disconnected()
     this->menuPlanner->setEnabled(false);
     this->menuImageProcess->setEnabled(false);
     this->menuCameraSetup->setEnabled(false);
-    this->menuTools->setEnabled(false);
+    setCameraToolsEnabled(false);
     this->menuZoom->setEnabled(false);
 
     this->actConnect->setText(tr("Connect to Single"));

@@ -199,7 +199,7 @@ void CFWControl::on_pushButton_Left_clicked()
     uint32_t ret = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 37, val);
     if(ret == QHYCCD_ERROR)
     {
-        QMessageBox::warning(this, "Warning", "Calcualte failed!", QMessageBox::Ok);
+        QMessageBox::warning(this, tr("Warning"), tr("Calculate failed!"), QMessageBox::Ok);
         return;
     }
 
@@ -216,7 +216,7 @@ void CFWControl::on_pushButton_Right_clicked()
     uint32_t ret = libqhyccd->SetQHYCCDWriteFPGA(camhandle, 0, 37, val);
     if(ret == QHYCCD_ERROR)
     {
-        QMessageBox::warning(this, "Warning", "Calcualte failed!", QMessageBox::Ok);
+        QMessageBox::warning(this, tr("Warning"), tr("Calculate failed!"), QMessageBox::Ok);
         return;
     }
 

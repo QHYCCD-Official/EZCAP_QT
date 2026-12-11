@@ -114,6 +114,12 @@ dllqhyccd::dllqhyccd()
         SetQHYCCDDebayerOnOff          = (QTSetQHYCCDDebayerOnOff)dll.resolve("_SetQHYCCDDebayerOnOff@8");
         OutputQHYCCDDebug              = (QTOutputQHYCCDDebug)dll.resolve("_OutputQHYCCDDebug@4");
 
+    QHYCCDSetEMMCFrameMode = (QTQHYCCDSetEMMCFrameMode)dll.resolve("_QHYCCDSetEMMCFrameMode@8");
+    QHYCCDGetEMMCFrameInfo = (QTQHYCCDGetEMMCFrameInfo)dll.resolve("_QHYCCDGetEMMCFrameInfo@8");
+    QHYCCDPrepareEMMCSave = (QTQHYCCDPrepareEMMCSave)dll.resolve("_QHYCCDPrepareEMMCSave@20");
+    QHYCCDWaitEMMCFrame = (QTQHYCCDFrameOperation)dll.resolve("_QHYCCDWaitEMMCFrame@20");
+    QHYCCDPrepareEMMCRetransfer = (QTQHYCCDFrameOperation)dll.resolve("_QHYCCDPrepareEMMCRetransfer@20");
+    QHYCCDCancelEMMCFrame = (QTQHYCCDCancelEMMCFrame)dll.resolve("_QHYCCDCancelEMMCFrame@16");
         QHYCCDVendRequestRead          = (QTQHYCCDVendRequestRead)dll.resolve("_QHYCCDVendRequestRead@24");
         QHYCCDVendRequestWrite         = (QTQHYCCDVendRequestWrite)dll.resolve("_QHYCCDVendRequestWrite@24");
 
@@ -232,6 +238,12 @@ dllqhyccd::dllqhyccd()
     SetQHYCCDDebayerOnOff           = (QTSetQHYCCDDebayerOnOff)dll.resolve("SetQHYCCDDebayerOnOff");
     OutputQHYCCDDebug               = (QTOutputQHYCCDDebug)dll.resolve("OutputQHYCCDDebug");
 
+    QHYCCDSetEMMCFrameMode = (QTQHYCCDSetEMMCFrameMode)dll.resolve("QHYCCDSetEMMCFrameMode");
+    QHYCCDGetEMMCFrameInfo = (QTQHYCCDGetEMMCFrameInfo)dll.resolve("QHYCCDGetEMMCFrameInfo");
+    QHYCCDPrepareEMMCSave = (QTQHYCCDPrepareEMMCSave)dll.resolve("QHYCCDPrepareEMMCSave");
+    QHYCCDWaitEMMCFrame = (QTQHYCCDFrameOperation)dll.resolve("QHYCCDWaitEMMCFrame");
+    QHYCCDPrepareEMMCRetransfer = (QTQHYCCDFrameOperation)dll.resolve("QHYCCDPrepareEMMCRetransfer");
+    QHYCCDCancelEMMCFrame = (QTQHYCCDCancelEMMCFrame)dll.resolve("QHYCCDCancelEMMCFrame");
     QHYCCDVendRequestRead           = (QTQHYCCDVendRequestRead)dll.resolve("QHYCCDVendRequestRead");
     QHYCCDVendRequestWrite          = (QTQHYCCDVendRequestWrite)dll.resolve("QHYCCDVendRequestWrite");
 
@@ -265,6 +277,36 @@ dllqhyccd::dllqhyccd()
     }
     qDebug()<<"dllqhyccd() end~~";
 }
+QRect dllqhyccd::effectiveHistogramArea(qhyccd_handle *handle, const QSize &frameSize) const
+{
+    if(!handle || frameSize.isEmpty() || !GetQHYCCDEffectiveArea) return QRect();
+
+    // SDK effective-area coordinates refer to the complete readout frame.
+    // A smaller frame can be binned, an ROI, or already cropped by the driver.
+    uint32_t mode = 0, fullW = 0, fullH = 0;
+    const bool haveModeSize = GetQHYCCDReadMode && GetQHYCCDReadModeResolution &&
+                              GetQHYCCDReadMode(handle, &mode) == QHYCCD_SUCCESS &&
+                              GetQHYCCDReadModeResolution(handle, mode, &fullW, &fullH) == QHYCCD_SUCCESS &&
+                              fullW && fullH;
+    if(!haveModeSize)
+    {
+        double chipW = 0, chipH = 0, pixelW = 0, pixelH = 0;
+        uint32_t bits = 0;
+        if(!GetQHYCCDChipInfo ||
+           GetQHYCCDChipInfo(handle, &chipW, &chipH, &fullW, &fullH, &pixelW, &pixelH, &bits) != QHYCCD_SUCCESS)
+            return QRect();
+    }
+    if(fullW != uint32_t(frameSize.width()) || fullH != uint32_t(frameSize.height()))
+        return QRect();
+
+    uint32_t x = 0, y = 0, width = 0, height = 0;
+    if(GetQHYCCDEffectiveArea(handle, &x, &y, &width, &height) != QHYCCD_SUCCESS ||
+       !width || !height || quint64(x) + width > fullW || quint64(y) + height > fullH)
+        return QRect();
+
+    return QRect(int(x), int(y), int(width), int(height));
+}
+
 dllqhyccd::~dllqhyccd()
 {
     dll.unload();

@@ -1,6 +1,8 @@
 <RCC>
     <qresource prefix="/">
         <file>image/EZCAP_Icon.ico</file>
+        <file>image/upgrade_icon.png</file>
+        <file>firmware/FX3_THP_Updater.img</file>
         <file>image/qhyccd.png</file>
         <file>image/slider_thumb_on.png</file>
         <file>qss/style.qss</file>
@@ -37,6 +39,10 @@
         <file>language/lan_en_us.qm</file>
         <file>language/lan_ja_jp.qm</file>
         <file>language/lan_zh_cn.qm</file>
+        <file>language/lan_fr_fr.qm</file>
+        <file>language/lan_es_es.qm</file>
+        <file>language/lan_ru_ru.qm</file>
+        <file>language/lan_de_de.qm</file>
         <file>image/screenviewblack.bmp</file>
         <file>doc/EZCAP_QT User Manual.pdf</file>
     </qresource>

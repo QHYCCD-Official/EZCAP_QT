@@ -1,7 +1,11 @@
 #include "liveCapThread.h"
 #include "dllqhyccd.h"
 #include "windowsTimerResolution.h"
+#include "frameCalibration.h"
+#include "highSpeedSaver.h"
+#include "calibrationAccumulator.h"
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <cstdio>
 #include <QDebug>
 #include "outputdebug.h"
@@ -33,16 +37,33 @@ void LiveCapThread::run()
     ix.frame = 0;
     ix.frameLast = 0;
     ix.timeLast = QDateTime::currentDateTime().toMSecsSinceEpoch();
-    timeStart = QDateTime::currentDateTime().toMSecsSinceEpoch();
+    const quint32 generation = ++histGeneration;
+    qint64 lastHistogramTime = 0;
+    QSize histogramFrameSize;
+    QRect histogramArea;
+
+    //每秒打印一次实时采集耗时，用来区分帧率瓶颈在相机/SDK 还是在本进程循环里
+    QElapsedTimer perfTimer;
+    perfTimer.start();
+    qint64 windowStartNs = 0;
+    qint64 loopNsSum = 0;
+    qint64 sdkNsSum  = 0;
+    int    loopCount = 0;
+    int    okCount   = 0;
 
     while(quit == false)
     {
+        const qint64 loopStartNs = perfTimer.nsecsElapsed();
+
         //FPS
         ix.time = QDateTime::currentDateTime().toMSecsSinceEpoch();
 
         ret = libqhyccd->GetQHYCCDLiveFrame(camhandle, &ix.FrameW, &ix.FrameH, &ix.FrameB, &ix.FrameC, ix.ImgData);
+        const qint64 sdkNs = perfTimer.nsecsElapsed() - loopStartNs;
         if(ret == QHYCCD_SUCCESS)
         {
+            sdkNsSum += sdkNs;
+            ++okCount;
             ret = QHYCCD_ERROR;
             ix.frame++;
 
@@ -69,84 +90,30 @@ void LiveCapThread::run()
                 emit gotGPSData();
             }
 
-            //Calibrate
-            if(ix.darkCal && !ix.frameCal)
+            //校准帧拍摄期间不做图像校正，避免母版被二次校正
+            const bool calCapturing = CalibrationAccumulator::instance()->isActive();
+
+            //Calibrate：连续模式与单帧模式共用同一套算法
+            if((ix.darkCal || ix.frameCal) && !calCapturing)
             {
-                if(ix.FrameB == 8 && ix.FrameC == 1)
-                {
-                    for(int i = 0; i < ix.FrameW*ix.FrameH; i++)
-                    {
-                        ix.ImgData[i] = ix.ImgData[i] - ix.ImgData_Dark[i];
-                        if(ix.ImgData[i] < 0) ix.ImgData[i] = 0;
-                    }
-                }
-                else if (ix.FrameB == 16 && ix.FrameC == 1)
-                {
-                    int temp = 0;
-                    for(int i = 0; i < ix.FrameW*ix.FrameH; i++)
-                    {
-                        temp = (ix.ImgData[2*i+1]*256+ix.ImgData[2*i]) - (ix.ImgData_Dark[2*i+1]*256+ix.ImgData_Dark[2*i]);
-                        if(temp < 0) temp = 0;
-                        ix.ImgData[2*i] = temp % 256;
-                        ix.ImgData[2*i+1] = temp / 256;
-                    }
-                }
-                else if (ix.FrameB == 8 && ix.FrameC == 3)
-                {
-                    for(int i = 0; i < ix.FrameW*ix.FrameH; i++)
-                    {
-                        ix.ImgData[3*i] = ix.ImgData[3*i] - ix.ImgData_Dark[3*i];
-                        if(ix.ImgData[3*i] < 0) ix.ImgData[3*i] = 0;
-                        ix.ImgData[3*i+1] = ix.ImgData[3*i+1] - ix.ImgData_Dark[3*i+1];
-                        if(ix.ImgData[3*i+1] < 0) ix.ImgData[3*i+1] = 0;
-                        ix.ImgData[3*i+2] = ix.ImgData[3*i+2] - ix.ImgData_Dark[3*i+2];
-                        if(ix.ImgData[3*i+2] < 0) ix.ImgData[3*i+2] = 0;
-                    }
-                }
+                applyFrameCalibration(ix.ImgData, ix.ImgData_Dark, ix.ImgData_FB,
+                                      ix.avgFlatBias1, ix.avgFlatBias2, ix.avgFlatBias3,
+                                      ix.FrameW, ix.FrameH, ix.FrameB, ix.FrameC,
+                                      ix.darkCal, ix.frameCal);
             }
 
-            if(!ix.darkCal && ix.frameCal)
+            //连续模式校正帧：累加原始帧，够张数后由 darkFrameTool 取平均写盘
+            if(calCapturing)
             {
-                double temp = 0.0;
-                if(ix.FrameB == 8 && ix.FrameC == 1)
-                {
-                    for(int i = 0; i < ix.FrameW*ix.FrameH; i++)
-                    {
-                        temp = static_cast<double>(ix.ImgData[i]-ix.ImgData_Dark[i]);
-                        if(temp < 0.0) temp = 0.0;
-                        temp /= static_cast<double>(ix.ImgData_FB[i]);
-                        ix.ImgData[i] = static_cast<uint8_t>(temp*ix.avgFlatBias1);
-                    }
-                }
-                else if(ix.FrameB == 16 && ix.FrameC == 1)
-                {
-                    for(int i = 0; i < ix.FrameW*ix.FrameH; i++)
-                    {
-                        temp = static_cast<double>((ix.ImgData[2*i+1]*256+ix.ImgData[2*i])-(ix.ImgData_Dark[2*i+1]*256+ix.ImgData_Dark[i]));
-                        if(temp < 0.0) temp = 0.0;
-                        temp /= static_cast<double>(ix.ImgData_FB[i]);
-                        ix.ImgData[2*i]   = static_cast<uint16_t>(temp*ix.avgFlatBias1) % 256;
-                        ix.ImgData[2*i+1] = static_cast<uint16_t>(temp*ix.avgFlatBias1) / 256;
-                    }
-                }
-                else if(ix.FrameB == 8 && ix.FrameC == 3)
-                {
-                    for(int i = 0; i < ix.FrameW*ix.FrameH; i++)
-                    {
-                        temp = static_cast<double>(ix.ImgData[3*i]-ix.ImgData_Dark[3*i]);
-                        if(temp < 0.0) temp = 0.0;
-                        temp /= static_cast<double>(ix.ImgData_FB[3*i]);
-                        ix.ImgData[3*i] = static_cast<uint8_t>(temp*ix.avgFlatBias1);
-                        temp = static_cast<double>(ix.ImgData[3*i+1]-ix.ImgData_Dark[3*i+1]);
-                        if(temp < 0.0) temp = 0.0;
-                        temp /= static_cast<double>(ix.ImgData_FB[3*i+1]);
-                        ix.ImgData[3*i+1] = ix.ImgData[3*i+1] - ix.ImgData_Dark[3*i+1];
-                        temp = static_cast<double>(ix.ImgData[3*i+2]-ix.ImgData_Dark[3*i+2]);
-                        if(temp < 0.0) temp = 0.0;
-                        temp /= static_cast<double>(ix.ImgData_FB[3*i+2]);
-                        ix.ImgData[3*i+2] = ix.ImgData[3*i+2] - ix.ImgData_Dark[3*i+2];
-                    }
-                }
+                CalibrationAccumulator::instance()->addFrame(ix.ImgData, ix.FrameW, ix.FrameH,
+                                                             ix.FrameB, ix.FrameC);
+            }
+
+            //连续模式高速存盘：把处理完的帧投递给写盘线程（队列满时由 saver 计丢帧）
+            if(HighSpeedSaver::instance()->isSaving())
+            {
+                HighSpeedSaver::instance()->enqueue(ix.ImgData, ix.FrameW, ix.FrameH,
+                                                    ix.FrameB, ix.FrameC);
             }
 
             if(ix.saveFlag)
@@ -169,12 +136,45 @@ void LiveCapThread::run()
                 ix.FrameC_Last = ix.FrameC;
                 ix.locked = true;
 
-                if(ix.time - timeStart > 500)
+                if(!lastHistogramTime || ix.time - lastHistogramTime >= 500)
                 {
-                    timeStart = ix.time;
-                    emit gotHistData();
+                    lastHistogramTime = ix.time;
+                    const QSize frameSize(ix.FrameW, ix.FrameH);
+                    if(histogramFrameSize != frameSize)
+                    {
+                        histogramArea = libqhyccd->effectiveHistogramArea(camhandle, frameSize);
+                        histogramFrameSize = frameSize;
+                    }
+                    const auto histogram = FrameHistogram::fromPixels(
+                        ix.ImgData, ix.FrameW, ix.FrameH, ix.FrameB, ix.FrameC, false, histogramArea);
+                    emit gotHistData(histogram, generation);
                 }
             }
+        }
+
+        //实时采集耗时统计：每秒一行，用来区分瓶颈在相机/SDK 还是在本进程循环里
+        loopNsSum += perfTimer.nsecsElapsed() - loopStartNs;
+        ++loopCount;
+
+        const qint64 windowNs = perfTimer.nsecsElapsed() - windowStartNs;
+        if(windowNs >= 1000000000LL)
+        {
+            double liveExpUs = 0.0;
+            if(libqhyccd->GetQHYCCDParam != NULL)
+                liveExpUs = libqhyccd->GetQHYCCDParam(camhandle, CONTROL_EXPOSURE);
+
+            qCritical("livePerf: fps=%.2f  loop=%.1f ms  sdk=%.1f ms  frame=%ux%u b=%u c=%u  exp=%.0f us",
+                      double(okCount) * 1.0e9 / double(windowNs),
+                      double(loopNsSum) / double(loopCount) / 1.0e6,
+                      okCount > 0 ? double(sdkNsSum) / double(okCount) / 1.0e6 : 0.0,
+                      (unsigned)ix.FrameW, (unsigned)ix.FrameH, (unsigned)ix.FrameB, (unsigned)ix.FrameC,
+                      liveExpUs);
+
+            windowStartNs = perfTimer.nsecsElapsed();
+            loopNsSum = 0;
+            sdkNsSum  = 0;
+            loopCount = 0;
+            okCount   = 0;
         }
     }
 
@@ -183,6 +183,7 @@ void LiveCapThread::run()
 
 void LiveCapThread::closeThread()
 {
+    ++histGeneration;
     quit = true;
     while(quitted != true) QThread::msleep(100);
 }

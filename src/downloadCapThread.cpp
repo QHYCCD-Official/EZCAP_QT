@@ -2,6 +2,7 @@
 #include "include/dllqhyccd.h"
 //#include "qhyccdStatus.h"
 #include "myStruct.h"
+#include "frameCalibration.h"
 #include "outputdebug.h"
 #include "opencv2/opencv.hpp"
 
@@ -18,6 +19,7 @@
 
 extern qhyccd_handle *camhandle;
 extern QMutex gpsMutex;
+extern bool darkframeflag;   /*暗场工具正在拍校正图像*/
 
 DownloadCapThread::DownloadCapThread(QObject *parent) :
     QThread(parent)
@@ -169,6 +171,16 @@ void DownloadCapThread::run()
             ix.imageReady = GetSingleFrame_Failed;
             return;
         }
+
+        //单帧暗场/平场校正（拍摄校正图像本身时跳过）
+        if((ix.darkCal || ix.frameCal) && !darkframeflag)
+        {
+            applyFrameCalibration(ix.ImgData, ix.ImgData_Dark, ix.ImgData_FB,
+                                  ix.avgFlatBias1, ix.avgFlatBias2, ix.avgFlatBias3,
+                                  ix.FrameW, ix.FrameH, ix.FrameB, ix.FrameC,
+                                  ix.darkCal, ix.frameCal);
+        }
+
         ix.frame++;
         if(ix.FrameB == 8)
         {
@@ -215,40 +227,6 @@ void DownloadCapThread::run()
 
             calibrateOverscan(ix.ImgData_Last, ix.ImgData_Last, ix.FrameW_Last, ix.FrameH_Last, ix.OverscanX, ix.OverscanY, ix.OverscanW, ix.OverscanH);
         }
-
-        cv::Mat histImg(Size(256, 100), CV_8UC3);
-        histImg.setTo(Scalar(0, 0, 0));
-
-        uint32_t Histogram[256] = { 0 };
-        long k = 0, s = ix.FrameW_Last * ix.FrameH_Last;
-        uint32_t maxHist;
-        int index = 0;
-
-        while(s)
-        {
-            index = ix.ImgData_Last[2 * k + 1];
-            Histogram[index]++;
-            k = k + 1;
-            s--;
-        }
-
-        maxHist = Histogram[0];
-        for(int i = 1; i < 255; i++)
-        {
-            if(Histogram[i] > maxHist)
-            {
-                maxHist = Histogram[i];
-            }
-        }
-        if(maxHist==0) maxHist=1;
-
-        for(int i = 0; i < 256; i++)
-        {
-            line(histImg, Point(i, 100), Point(i,100-Histogram[i]*256/maxHist), Scalar(255, 0, 0), 1, LINE_8, 0);
-        }
-
-        cv::resize(histImg, mainWidget->ImgHist, mainWidget->ImgHist.size(), 0, 0, INTER_CUBIC);
-        histImg.release();
 
         memset(ix.ImgData_Save, 0, ix.ImageW_Max * ix.ImageH_Max * 2);
         memcpy(ix.ImgData_Save, ix.ImgData_Last, ix.FrameW * ix.FrameH * 2);

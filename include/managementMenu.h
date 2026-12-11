@@ -4,9 +4,11 @@
 #include "threadTempControl.h"
 #include <QWidget>
 #include <QMenu>
+#include <QElapsedTimer>
 
 class QSlider;
 class QLineEdit;
+class QTimer;
 
 namespace Ui {
 class ManagementMenu;
@@ -34,6 +36,13 @@ public:
     // 将曝光(us)约束到 ExpTime_Min/Max，同步 ix.ExpTime 及对应滑条/输入框，返回约束后的 us
     double applyClampedExposure(double expUs, double unit, QSlider *slider = nullptr, QLineEdit *lineEdit = nullptr);
 
+    // 把输入框里的曝光值（单位由 unit 指定）约束到相机范围，写回 ix.ExpTime 并同步滑条。
+    // 只改值不改输入框文字——输入 "0." / "0.5" 的过程中回写文字会把小数点打断。
+    double applyExposureValue(double value, double unit, QSlider *slider = nullptr);
+
+    // 输入结束（回车或焦点离开）时，把输入框文字规范成最多 1 位小数，并约束到相机范围
+    void normalizeExposureLineEdit(QLineEdit *lineEdit, QSlider *slider, double unit);
+
 private slots:
 
     void resetUI();//recieve the changeLanguage signal
@@ -58,6 +67,8 @@ private slots:
 
     void on_lineEdit_exposure_preview_textChanged(const QString &arg1);
 
+    void on_lineEdit_exposure_preview_editingFinished();
+
     //------------------focus---------------------
     void on_head_focus_clicked(bool checked);
 
@@ -75,10 +86,20 @@ private slots:
 
     void on_lineEdit_exposure_focus_textChanged(const QString &arg1);
 
+    void on_lineEdit_exposure_focus_editingFinished();
+
     //------------------capture--------------------
     void on_head_capture_clicked(bool checked);
 
     void on_comboBox_readmode_capture_currentIndexChanged(int index);
+
+    /* Frame Capture 的选项决定时长/单位/帧数控件是否可用 */
+    void on_comboBox_FrameCaptureOption_currentIndexChanged(int index);
+
+    /* Frame Capture：连续模式高速存盘 */
+    void on_pushButton_FrameCapture_clicked();
+    void on_btnOpenSaveFolderFrame_clicked();
+    void updateFrameCaptureInfo();
 
     void on_comboBox_color_capture_currentIndexChanged(const QString &arg1);
 
@@ -93,6 +114,8 @@ private slots:
     void on_hSlider_exposure_capture_valueChanged(int value);
 
     void on_lineEdit_exposure_capture_textChanged(const QString &arg1);
+
+    void on_lineEdit_exposure_capture_editingFinished();
 
     void on_hSlider_exposure_capture_customContextMenuRequested(const QPoint &pos);
 
@@ -129,6 +152,8 @@ private slots:
     //-------------------------save------------------------
     void on_head_save_clicked(bool checked);
 
+    void on_head_cameraChooser_clicked(bool checked);
+
     //---------------------image format-------------------
     void on_head_liveimageformat_clicked(bool checked);
 
@@ -148,6 +173,8 @@ private slots:
     void on_comBoxLiveUnit_currentIndexChanged(int index);
 
     void on_lineEditLiveExp_textChanged(const QString &arg1);
+
+    void on_lineEditLiveExp_editingFinished();
 
     void on_sliderLiveGain_valueChanged(int value);
 
@@ -232,6 +259,22 @@ signals:
     void switchWorkMode(int workmode);
 
 private:
+    /* Frame Capture 相关 */
+    QString frameCaptureDirectory() const;
+    void    startFrameCapture();
+    void    stopFrameCapture();
+    void    applyFrameCaptureUiState(bool capturing);
+    void    updateFrameDiskInfo();
+
+    QTimer        *frameCapTimer;
+    QElapsedTimer  frameCapElapsed;
+    bool           frameCapRunning;
+    int            frameCapMode;      /*0 无限 / 1 限定时长 / 2 限定帧数*/
+    double         frameCapSeconds;
+    quint64        frameCapFrames;
+    qint64         frameCapLastDiskMs;
+    qint64         frameCapElapsedMs;  /*停止后用于显示最终用时*/
+
     QString lastBayer;
 
     bool saveStatus;

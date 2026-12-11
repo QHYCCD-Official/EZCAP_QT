@@ -5,13 +5,18 @@
 #include <QMutex>
 
 extern QMutex showMutex;
-extern QMutex histMutex;
 
 ThreadProcessImage::ThreadProcessImage(QObject *parent) :
     QThread(parent)
 {
     quitFlag = false;
     quittedFlag = false;
+}
+
+void ThreadProcessImage::setViewport(const LiveImageViewport &value)
+{
+    QMutexLocker locker(&viewportMutex);
+    viewport = value;
 }
 
 void ThreadProcessImage::run()
@@ -23,6 +28,24 @@ void ThreadProcessImage::run()
     {
         if(ix.locked)
         {
+            LiveImageViewport view;
+            {
+                QMutexLocker locker(&viewportMutex);
+                view = viewport;
+            }
+            if(view.width <= 0 || view.height <= 0)
+            {
+                ix.locked = false;
+                QThread::msleep(3);
+                continue;
+            }
+
+            uchar stretchLut[65536];
+            {
+                QMutexLocker locker(&showMutex);
+                memcpy(stretchLut, ix.StretchLUT, sizeof(stretchLut));
+            }
+
             int s = 0, k = 0;
             cv::Mat Original;
 
@@ -35,9 +58,9 @@ void ThreadProcessImage::run()
                     {
                         for(uint32_t i = 0; i < ix.FrameW_Last; i++)
                         {
-                            Original.data[k] = ix.StretchLUT[ix.ImgData_Last[s] * 256];
-                            Original.data[k + 1] = ix.StretchLUT[ix.ImgData_Last[s] * 256];
-                            Original.data[k + 2] = ix.StretchLUT[ix.ImgData_Last[s] * 256];
+                            Original.data[k] = stretchLut[ix.ImgData_Last[s] * 256];
+                            Original.data[k + 1] = stretchLut[ix.ImgData_Last[s] * 256];
+                            Original.data[k + 2] = stretchLut[ix.ImgData_Last[s] * 256];
                             s += 1;
                             k += 3;
                         }
@@ -50,9 +73,9 @@ void ThreadProcessImage::run()
                     {
                         for(uint32_t i = 0; i < ix.FrameW_Last; i++)
                         {
-                            Original.data[k]     = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
-                            Original.data[k + 1] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
-                            Original.data[k + 2] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
+                            Original.data[k]     = stretchLut[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
+                            Original.data[k + 1] = stretchLut[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
+                            Original.data[k + 2] = stretchLut[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
                             s += 2;
                             k += 3;
                         }
@@ -67,9 +90,9 @@ void ThreadProcessImage::run()
                 {
                     for(uint32_t i = 0; i < ix.FrameW_Last; i++)
                     {
-                        Original.data[k]     = ix.StretchLUT[ix.ImgData_Last[s + 2] * 256];
-                        Original.data[k + 1] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256];
-                        Original.data[k + 2] = ix.StretchLUT[ix.ImgData_Last[s] * 256];
+                        Original.data[k]     = stretchLut[ix.ImgData_Last[s + 2] * 256];
+                        Original.data[k + 1] = stretchLut[ix.ImgData_Last[s + 1] * 256];
+                        Original.data[k + 2] = stretchLut[ix.ImgData_Last[s] * 256];
                         s += 3;
                         k += 3;
                     }
@@ -85,7 +108,7 @@ void ThreadProcessImage::run()
                     {
                         for(uint32_t i = 0; i < ix.FrameW_Last; i++)
                         {
-                            Original.data[k] = ix.StretchLUT[ix.ImgData_Last[s] * 256];
+                            Original.data[k] = stretchLut[ix.ImgData_Last[s] * 256];
                             s += 1;
                             k += 1;
                         }
@@ -103,7 +126,7 @@ void ThreadProcessImage::run()
                     {
                         for(uint32_t i = 0; i < ix.FrameW_Last; i++)
                         {
-                            Original.data[k] = ix.StretchLUT[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
+                            Original.data[k] = stretchLut[ix.ImgData_Last[s + 1] * 256 + ix.ImgData_Last[s]];
                             s += 2;
                             k += 1;
                         }
@@ -137,63 +160,31 @@ void ThreadProcessImage::run()
                 cv::circle(Original, Point(Original.cols / 2, Original.rows / 2), ix.Circle_Radius - ix.Circle_Spacing, scalar, ix.Circle_Thickness, LINE_8, 0);
             }
 
-            if(ix.zoomMode == Zoom_FitWindow)
+            if(view.mode == Zoom_FitWindow)
             {
-                double rate_label = (double)ix.showLabelW / (double)ix.showLabelH;
-                double rate_image = (double)Original.cols / (double)Original.rows;
-                if(rate_label > rate_image)
-                    cv::copyMakeBorder(Original, Original, 0, 0, 0, Original.rows * rate_label - Original.cols, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
-                else
-                    cv::copyMakeBorder(Original, Original, 0, Original.cols / rate_label - Original.rows, 0, 0, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
-                cv::resize(Original, Original, cv::Size(ix.showLabelW, ix.showLabelH), 0, 0, CV_INTER_LINEAR);
+                //view 尺寸在窗口尚未完成布局时为 0：此时 rate_label 为 inf，算出的补边为负值，
+                //copyMakeBorder 断言失败会直接终止进程，因此先做有效性检查。
+                if(view.width > 0 && view.height > 0 && Original.cols > 0 && Original.rows > 0)
+                {
+                    double rate_label = (double)view.width / (double)view.height;
+                    double rate_image = (double)Original.cols / (double)Original.rows;
+                    if(rate_label > rate_image)
+                        cv::copyMakeBorder(Original, Original, 0, 0, 0, Original.rows * rate_label - Original.cols, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
+                    else
+                        cv::copyMakeBorder(Original, Original, 0, Original.cols / rate_label - Original.rows, 0, 0, BORDER_CONSTANT, cv::Scalar(100, 100, 115));
+                    const cv::Size target(view.width, view.height);
+                    const bool shrinking = target.width < Original.cols || target.height < Original.rows;
+                    cv::resize(Original, Original, target, 0, 0, shrinking ? cv::INTER_AREA : cv::INTER_LINEAR);
+                }
             }
-            else if(ix.zoomMode == Zoom_FillWindow)
+            else if(view.mode == Zoom_FillWindow)
             {
-                cv::resize(Original, Original, cv::Size(ix.showLabelW, ix.showLabelH), 0, 0, INTER_LINEAR);
+                if(view.width > 0 && view.height > 0)
+                    cv::resize(Original, Original, cv::Size(view.width, view.height), 0, 0, INTER_LINEAR);
             }
             else
             {
-                uint32_t OffsetX = (double)ix.showLabelX / ix.scaleFactor;
-                uint32_t OffsetY = (double)ix.showLabelY / ix.scaleFactor;
-                uint32_t OffsetW = (double)ix.showLabelW / ix.scaleFactor;
-                uint32_t OffsetH = (double)ix.showLabelH / ix.scaleFactor;
-                if(OffsetW >= ix.FrameW_Last)
-                {
-                    OffsetX = 0;
-                    OffsetW = ix.FrameW_Last;
-                }
-                if(OffsetH >= ix.FrameH_Last)
-                {
-                    OffsetY = 0;
-                    OffsetH = ix.FrameH_Last;
-                }
-                OffsetX = OffsetX / 2 * 2;
-                OffsetY = OffsetY / 2 * 2;
-
-                cv::Mat Roi = Original(cv::Rect(OffsetX, OffsetY, OffsetW, OffsetH));
-                Original.release();
-
-                if((double)ix.showLabelW / ix.scaleFactor > ix.FrameW_Last ||
-                   (double)ix.showLabelH / ix.scaleFactor > ix.FrameH_Last)
-                {
-                    cv::Mat Temp = cv::Mat::zeros(cv::Size((double)ix.showLabelW / ix.scaleFactor, (double)ix.showLabelH / ix.scaleFactor), Roi.type());
-                    Roi.copyTo(Temp(cv::Rect(0, 0, Roi.cols, Roi.rows)));
-                    Original.create(Temp.size(), Temp.type());
-                    Temp.copyTo(Original);
-                    Temp.release();
-                }
-                else
-                {
-                    Original.create(Roi.size(), Roi.type());
-                    Roi.copyTo(Original);
-                }
-
-                Roi.release();
-
-                if(ix.scaleFactor != 1.0)
-                {
-                    cv::resize(Original, Original, cv::Size(ix.showLabelW, ix.showLabelH), 0, 0, cv::INTER_LINEAR);
-                }
+                Original = view.renderFixed(Original);
             }
 
             if(showMutex.tryLock())

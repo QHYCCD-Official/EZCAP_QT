@@ -27,14 +27,30 @@ if not exist "%PROJECT_ROOT%\EZCAP.pro" (
 set "CONFIG=debug"
 set "BUILD_FIRST=0"
 set "RUN_EXE=0"
+set "TARGET_DIR_ARG="
+set "QT_BIN_ARG="
+set "MINGW_BIN_ARG="
+set "QHYCCD_DLL_ARG="
 for %%A in (%*) do (
     if /I "%%~A"=="debug" set "CONFIG=debug"
     if /I "%%~A"=="release" set "CONFIG=release"
     if /I "%%~A"=="build" set "BUILD_FIRST=1"
     if /I "%%~A"=="run" set "RUN_EXE=1"
+    set "ARG_TOKEN=%%~A"
+    if /I "!ARG_TOKEN:~0,7!"=="target=" set "TARGET_DIR_ARG=!ARG_TOKEN:~7!"
+    if /I "!ARG_TOKEN:~0,6!"=="qtbin=" set "QT_BIN_ARG=!ARG_TOKEN:~6!"
+    if /I "!ARG_TOKEN:~0,8!"=="mingwbin=" set "MINGW_BIN_ARG=!ARG_TOKEN:~8!"
+    if /I "!ARG_TOKEN:~0,8!"=="qhyccd=" set "QHYCCD_DLL_ARG=!ARG_TOKEN:~8!"
 )
 
-set "TARGET_DIR=%PROJECT_ROOT%\build\%CONFIG%"
+REM Target dir priority: explicit target= > dir where make runs (shadow build) > build\<config>
+set "TARGET_DIR="
+if defined TARGET_DIR_ARG set "TARGET_DIR=%TARGET_DIR_ARG%"
+REM the for-var form makes it absolute, converts slashes and drops a trailing separator
+if defined TARGET_DIR for %%I in ("%TARGET_DIR%\.") do set "TARGET_DIR=%%~fI"
+if not defined TARGET_DIR if exist "%CD%\%CONFIG%\EZCAP.exe" set "TARGET_DIR=%CD%\%CONFIG%"
+if not defined TARGET_DIR set "TARGET_DIR=%PROJECT_ROOT%\build\%CONFIG%"
+
 set "TARGET_EXE=%TARGET_DIR%\EZCAP.exe"
 
 if "%BUILD_FIRST%"=="0" if not exist "%TARGET_EXE%" (
@@ -44,7 +60,8 @@ if "%BUILD_FIRST%"=="0" if not exist "%TARGET_EXE%" (
 )
 
 set "QMAKE_EXE="
-set "MAKEFILE_PATH=%PROJECT_ROOT%\build\Makefile"
+set "MAKEFILE_PATH=%CD%\Makefile"
+if not exist "%MAKEFILE_PATH%" set "MAKEFILE_PATH=%PROJECT_ROOT%\build\Makefile"
 if exist "%MAKEFILE_PATH%" (
     for /f "tokens=1,* delims==" %%A in ('findstr /B /C:"QMAKE         =" "%MAKEFILE_PATH%"') do (
         set "QMAKE_EXE=%%B"
@@ -55,8 +72,8 @@ if defined QMAKE_EXE (
     for /f "tokens=* delims= " %%I in ("!QMAKE_EXE!") do set "QMAKE_EXE=%%I"
 )
 
-set "QT_BIN="
-if defined QMAKE_EXE (
+if not defined QT_BIN set "QT_BIN="
+if not defined QT_BIN if defined QMAKE_EXE (
     for %%I in ("!QMAKE_EXE!") do set "QT_BIN=%%~dpI"
 )
 
@@ -150,6 +167,10 @@ if not defined QT_BIN if exist "E:\Qt" (
 
 :qt_bin_found
 
+REM Normalise Qt bin dir once: absolute path, backslashes, single trailing separator
+if defined QT_BIN for %%I in ("%QT_BIN%\.") do set "QT_BIN=%%~fI"
+if defined QT_BIN set "QT_BIN=%QT_BIN%\"
+
 set "ARCH=64"
 echo %QT_BIN% | findstr /I "_32" >nul && set "ARCH=32"
 
@@ -163,10 +184,15 @@ set "TOOLS_ROOT="
 for %%I in ("%QT_VERSION_ROOT%\..\Tools") do set "TOOLS_ROOT=%%~fI"
 
 set "MINGW_BIN="
-for /d %%D in (%TOOLS_ROOT%\mingw*_%ARCH%) do (
-    if exist "%%~fD\bin\g++.exe" (
-        set "MINGW_BIN=%%~fD\bin\"
-        goto :mingw_found
+if defined MINGW_BIN_ARG set "MINGW_BIN=%MINGW_BIN_ARG%"
+if defined MINGW_BIN for %%I in ("%MINGW_BIN%\.") do set "MINGW_BIN=%%~fI"
+if defined MINGW_BIN set "MINGW_BIN=%MINGW_BIN%\"
+if not defined MINGW_BIN (
+    for /d %%D in (%TOOLS_ROOT%\mingw*_%ARCH%) do (
+        if exist "%%~fD\bin\g++.exe" (
+            set "MINGW_BIN=%%~fD\bin\"
+            goto :mingw_found
+        )
     )
 )
 :mingw_found
@@ -283,29 +309,49 @@ if errorlevel 1 (
     exit /b 5
 )
 
-if exist "%QT_BIN%libgcc_s_seh-1.dll" copy /Y "%QT_BIN%libgcc_s_seh-1.dll" "%TARGET_DIR%\" >nul
-if exist "%QT_BIN%libstdc++-6.dll" copy /Y "%QT_BIN%libstdc++-6.dll" "%TARGET_DIR%\" >nul
-if exist "%QT_BIN%libwinpthread-1.dll" copy /Y "%QT_BIN%libwinpthread-1.dll" "%TARGET_DIR%\" >nul
-
+REM Compiler runtime of the Qt kit is authoritative: it is built together with the
+REM Qt DLLs we ship, so it always matches. A MinGW folder is only a fallback.
 if defined MINGW_BIN (
     if exist "%MINGW_BIN%libgcc_s_seh-1.dll" copy /Y "%MINGW_BIN%libgcc_s_seh-1.dll" "%TARGET_DIR%\" >nul
     if exist "%MINGW_BIN%libstdc++-6.dll" copy /Y "%MINGW_BIN%libstdc++-6.dll" "%TARGET_DIR%\" >nul
     if exist "%MINGW_BIN%libwinpthread-1.dll" copy /Y "%MINGW_BIN%libwinpthread-1.dll" "%TARGET_DIR%\" >nul
 )
+if exist "%QT_BIN%libgcc_s_seh-1.dll" copy /Y "%QT_BIN%libgcc_s_seh-1.dll" "%TARGET_DIR%\" >nul
+if exist "%QT_BIN%libstdc++-6.dll" copy /Y "%QT_BIN%libstdc++-6.dll" "%TARGET_DIR%\" >nul
+if exist "%QT_BIN%libwinpthread-1.dll" copy /Y "%QT_BIN%libwinpthread-1.dll" "%TARGET_DIR%\" >nul
 
 if exist "%DEPEND_DIR%\*.dll" copy /Y "%DEPEND_DIR%\*.dll" "%TARGET_DIR%\" >nul
 
+REM Compiler runtime must match the toolchain the exe was built with.
+for %%D in (libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll) do (
+    if exist "%TARGET_DIR%\%%D" (
+        echo [INFO] runtime %%D deployed
+    ) else (
+        echo [WARN] runtime %%D missing - double-click launch may crash!
+    )
+)
+
+REM qhyccd.dll is the camera SDK. An SDK build that is already in the output dir is
+REM kept as is - it may be a newer custom build (e.g. one that knows ZW1800-X-3C),
+REM and silently downgrading it makes the app report the wrong camera model.
+REM Priority: qhyccd=<path> argument > %QHYCCD_DLL% env > existing target copy > bundled copy.
 set "QHYCCD_DLL_SRC="
-if exist "%SCRIPT_DIR%\qhyccd.dll" set "QHYCCD_DLL_SRC=%SCRIPT_DIR%\qhyccd.dll"
-if not defined QHYCCD_DLL_SRC if exist "%PROJECT_ROOT%\script\qhyccd.dll" set "QHYCCD_DLL_SRC=%PROJECT_ROOT%\script\qhyccd.dll"
-if not defined QHYCCD_DLL_SRC if exist "%PROJECT_ROOT%\qhyccd.dll" set "QHYCCD_DLL_SRC=%PROJECT_ROOT%\qhyccd.dll"
+if defined QHYCCD_DLL_ARG set "QHYCCD_DLL_SRC=%QHYCCD_DLL_ARG%"
+if not defined QHYCCD_DLL_SRC if defined QHYCCD_DLL set "QHYCCD_DLL_SRC=%QHYCCD_DLL%"
+if defined QHYCCD_DLL_SRC if not exist "%QHYCCD_DLL_SRC%" echo [WARN] qhyccd.dll not found, ignored: "%QHYCCD_DLL_SRC%"
+if defined QHYCCD_DLL_SRC if not exist "%QHYCCD_DLL_SRC%" set "QHYCCD_DLL_SRC="
+
+if not defined QHYCCD_DLL_SRC if not exist "%TARGET_DIR%\qhyccd.dll" if exist "%SCRIPT_DIR%\qhyccd.dll" set "QHYCCD_DLL_SRC=%SCRIPT_DIR%\qhyccd.dll"
+if not defined QHYCCD_DLL_SRC if not exist "%TARGET_DIR%\qhyccd.dll" if exist "%PROJECT_ROOT%\script\qhyccd.dll" set "QHYCCD_DLL_SRC=%PROJECT_ROOT%\script\qhyccd.dll"
+if not defined QHYCCD_DLL_SRC if not exist "%TARGET_DIR%\qhyccd.dll" if exist "%PROJECT_ROOT%\qhyccd.dll" set "QHYCCD_DLL_SRC=%PROJECT_ROOT%\qhyccd.dll"
 
 if defined QHYCCD_DLL_SRC (
     copy /Y "%QHYCCD_DLL_SRC%" "%TARGET_DIR%\" >nul
     echo [INFO] qhyccd.dll copied from "%QHYCCD_DLL_SRC%"
-) else (
-    echo [WARN] qhyccd.dll not found in script/project root.
 )
+if not defined QHYCCD_DLL_SRC if exist "%TARGET_DIR%\qhyccd.dll" echo [INFO] qhyccd.dll kept as is (existing SDK build in target)
+if not defined QHYCCD_DLL_SRC if not exist "%TARGET_DIR%\qhyccd.dll" echo [WARN] qhyccd.dll missing - camera will not be detected!
+if exist "%TARGET_DIR%\qhyccd.dll" for %%I in ("%TARGET_DIR%\qhyccd.dll") do echo [INFO] qhyccd.dll in target: %%~zI bytes
 
 set "WINDOWS_PLUGIN=qwindows.dll"
 if /I "%CONFIG%"=="debug" set "WINDOWS_PLUGIN=qwindowsd.dll"

@@ -1,3 +1,4 @@
+#include <atomic>
 #include "opencv2/highgui.hpp"
 
 #include <QVector>
@@ -47,6 +48,7 @@
 #define StretchMode_OverScanX32         8
 #define StretchMode_OverScanX16         9
 #define StretchMode_OverScanX8          10
+#define StretchMode_Percentile          12
 
 //define CFW status
 #define CFW_Moving   1
@@ -101,7 +103,6 @@ struct IX
     bool FoundCam;
 
     int autoStretchMode;  //auto stretch mode:
-    unsigned long Histogram[256];//用于直方图像素值对照表
     unsigned char LUT_1[256][3];//伪彩色转换对照表
     unsigned char StretchLUT[65536];
     int StretchStep;//灰度拉伸调节幅度
@@ -430,7 +431,7 @@ struct IX
     int CFWCalculateValue;
     QVector<QString> filterNames_2;
 
-    bool locked;
+    std::atomic<bool> locked{false};
 
     //for single and live
     QByteArray rawFrameSha256;       // SDK pixels before display conversion or calibration.
@@ -487,7 +488,7 @@ struct IX
     int workMode;    //camer workmode     1：preview，2：focus，3：capture
     int lastWorkMode;
 
-    int imageReady;  // 1 - get frame success; 2 - get frame failed; 0 - wait for downlaod frame
+    std::atomic<int> imageReady{0};  // 1 - get frame success; 2 - get frame failed; 0 - wait for downlaod frame
 
     int crossBtnState; //cross status, 0：hide cross, 1: show cross
     int gridBtnState; //grid status, 0：hide grid, 1: show grid

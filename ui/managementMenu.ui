@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>281</width>
-    <height>2550</height>
+    <height>2838</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -26,7 +26,7 @@
     <bool>false</bool>
    </property>
    <property name="alignment">
-    <set>Qt::AlignCenter</set>
+    <set>Qt::AlignmentFlag::AlignCenter</set>
    </property>
    <property name="checkable">
     <bool>false</bool>
@@ -47,12 +47,11 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
     <property name="layoutDirection">
-     <enum>Qt::LeftToRight</enum>
+     <enum>Qt::LayoutDirection::LeftToRight</enum>
     </property>
     <property name="text">
      <string>  Preview</string>
@@ -110,15 +109,14 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
      <property name="frameShape">
-      <enum>QFrame::NoFrame</enum>
+      <enum>QFrame::Shape::NoFrame</enum>
      </property>
      <property name="frameShadow">
-      <enum>QFrame::Plain</enum>
+      <enum>QFrame::Shadow::Plain</enum>
      </property>
      <property name="text">
       <string>Gain</string>
@@ -242,7 +240,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -290,7 +287,7 @@
       <bool>true</bool>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QPushButton" name="pBtn_preview">
@@ -318,7 +315,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -360,7 +356,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -396,7 +391,7 @@
       <number>135</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QProgressBar" name="proBar_preview">
@@ -483,7 +478,7 @@
       <number>0</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="label_exposure_preview">
@@ -511,7 +506,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -598,7 +592,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -656,7 +649,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -698,7 +690,7 @@
       <number>100</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="label_Offset_focus">
@@ -726,7 +718,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -759,7 +750,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -792,7 +782,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -828,7 +817,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -867,7 +855,7 @@
       <number>135</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QSlider" name="hSlider_Gain_focus">
@@ -898,7 +886,7 @@
       <number>0</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLineEdit" name="lineEdit_Gain_focus">
@@ -980,7 +968,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -1002,12 +989,11 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
     <property name="layoutDirection">
-     <enum>Qt::LeftToRight</enum>
+     <enum>Qt::LayoutDirection::LeftToRight</enum>
     </property>
     <property name="text">
      <string>  Focus</string>
@@ -1042,12 +1028,11 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
     <property name="layoutDirection">
-     <enum>Qt::LeftToRight</enum>
+     <enum>Qt::LayoutDirection::LeftToRight</enum>
     </property>
     <property name="text">
      <string>  Capture</string>
@@ -1114,7 +1099,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -1138,7 +1122,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -1171,7 +1154,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>9</pointsize>
-       <weight>75</weight>
        <italic>false</italic>
        <bold>true</bold>
       </font>
@@ -1211,7 +1193,7 @@
       <number>0</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QProgressBar" name="proBar_capture">
@@ -1267,7 +1249,7 @@
       <number>135</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QRadioButton" name="bin4x4">
@@ -1309,7 +1291,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -1330,18 +1311,17 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
      <property name="layoutDirection">
-      <enum>Qt::LeftToRight</enum>
+      <enum>Qt::LayoutDirection::LeftToRight</enum>
      </property>
      <property name="text">
       <string>Exposure</string>
      </property>
      <property name="alignment">
-      <set>Qt::AlignCenter</set>
+      <set>Qt::AlignmentFlag::AlignCenter</set>
      </property>
     </widget>
     <widget class="QCheckBox" name="checkBox_highSpeed">
@@ -1398,7 +1378,7 @@
       </size>
      </property>
      <property name="contextMenuPolicy">
-      <enum>Qt::CustomContextMenu</enum>
+      <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
      </property>
      <property name="minimum">
       <number>1</number>
@@ -1410,7 +1390,7 @@
       <number>1</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QProgressBar" name="proBar_captureTime">
@@ -1537,7 +1517,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -1558,7 +1537,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -1641,7 +1619,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>2040</y>
+     <y>2330</y>
      <width>261</width>
      <height>221</height>
     </rect>
@@ -1659,7 +1637,6 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
@@ -1709,7 +1686,7 @@
       </size>
      </property>
      <property name="contextMenuPolicy">
-      <enum>Qt::DefaultContextMenu</enum>
+      <enum>Qt::ContextMenuPolicy::DefaultContextMenu</enum>
      </property>
     </widget>
    </widget>
@@ -1720,7 +1697,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>2270</y>
+     <y>2560</y>
      <width>261</width>
      <height>271</height>
     </rect>
@@ -1743,12 +1720,11 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
     <property name="layoutDirection">
-     <enum>Qt::LeftToRight</enum>
+     <enum>Qt::LayoutDirection::LeftToRight</enum>
     </property>
     <property name="autoFillBackground">
      <bool>false</bool>
@@ -1823,7 +1799,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>8</pointsize>
-       <weight>50</weight>
        <bold>false</bold>
       </font>
      </property>
@@ -1831,7 +1806,7 @@
       <string>W</string>
      </property>
      <property name="alignment">
-      <set>Qt::AlignBottom|Qt::AlignHCenter</set>
+      <set>Qt::AlignmentFlag::AlignBottom|Qt::AlignmentFlag::AlignHCenter</set>
      </property>
     </widget>
     <widget class="QComboBox" name="cBox_autoStretchList">
@@ -1866,7 +1841,7 @@
       <string notr="true">background-color: rgb(255, 255, 0);</string>
      </property>
      <property name="orientation">
-      <enum>Qt::Vertical</enum>
+      <enum>Qt::Orientation::Vertical</enum>
      </property>
     </widget>
     <widget class="QLabel" name="label_B">
@@ -1882,12 +1857,11 @@
       <font>
        <family>Tahoma</family>
        <pointsize>8</pointsize>
-       <weight>50</weight>
        <bold>false</bold>
       </font>
      </property>
      <property name="layoutDirection">
-      <enum>Qt::LeftToRight</enum>
+      <enum>Qt::LayoutDirection::LeftToRight</enum>
      </property>
      <property name="styleSheet">
       <string notr="true"/>
@@ -1896,7 +1870,7 @@
       <string>B</string>
      </property>
      <property name="alignment">
-      <set>Qt::AlignBottom|Qt::AlignHCenter</set>
+      <set>Qt::AlignmentFlag::AlignBottom|Qt::AlignmentFlag::AlignHCenter</set>
      </property>
     </widget>
     <widget class="QPushButton" name="pBtn_coarse">
@@ -1940,7 +1914,7 @@
       <number>0</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QSlider" name="hSlider_wPos">
@@ -1962,7 +1936,7 @@
       <number>65535</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
      <property name="invertedAppearance">
       <bool>false</bool>
@@ -1984,7 +1958,7 @@
       <string notr="true">background-color: rgb(255, 255, 0);</string>
      </property>
      <property name="orientation">
-      <enum>Qt::Vertical</enum>
+      <enum>Qt::Orientation::Vertical</enum>
      </property>
     </widget>
     <widget class="QLabel" name="img_hist">
@@ -2088,7 +2062,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>1030</y>
+     <y>1330</y>
      <width>261</width>
      <height>161</height>
     </rect>
@@ -2109,7 +2083,6 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
@@ -2269,7 +2242,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2302,7 +2274,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2335,7 +2306,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2368,7 +2338,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2382,7 +2351,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>1200</y>
+     <y>1500</y>
      <width>261</width>
      <height>291</height>
     </rect>
@@ -2403,7 +2372,6 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
@@ -2439,7 +2407,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2469,7 +2436,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveGain">
@@ -2497,7 +2464,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2530,7 +2496,6 @@
       <font>
        <family>Tahoma</family>
        <pointsize>10</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2560,7 +2525,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QComboBox" name="comBoxLiveAMPV">
@@ -2644,7 +2609,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveOffset">
@@ -2660,7 +2625,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2690,7 +2654,7 @@
       </size>
      </property>
      <property name="focusPolicy">
-      <enum>Qt::StrongFocus</enum>
+      <enum>Qt::FocusPolicy::StrongFocus</enum>
      </property>
      <property name="maximum">
       <number>1000</number>
@@ -2699,10 +2663,10 @@
       <number>1</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
      <property name="tickPosition">
-      <enum>QSlider::NoTicks</enum>
+      <enum>QSlider::TickPosition::NoTicks</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveDDR">
@@ -2718,7 +2682,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2739,7 +2702,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2896,7 +2858,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -2926,7 +2887,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLineEdit" name="lineEditLiveSpeed">
@@ -2957,7 +2918,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>1500</y>
+     <y>1800</y>
      <width>261</width>
      <height>221</height>
     </rect>
@@ -2978,7 +2939,6 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
@@ -3026,7 +2986,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -3056,7 +3015,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveWBG">
@@ -3084,7 +3043,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -3123,7 +3081,7 @@
       <number>1</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveBrightness">
@@ -3151,7 +3109,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -3190,7 +3147,7 @@
       <number>1</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QSlider" name="sliderLiveWBG">
@@ -3215,7 +3172,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveContrast">
@@ -3243,7 +3200,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -3282,7 +3238,7 @@
       <number>10</number>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLabel" name="labelLiveGamma">
@@ -3310,7 +3266,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -3343,7 +3298,6 @@
       <font>
        <family>Arial</family>
        <pointsize>8</pointsize>
-       <weight>75</weight>
        <bold>true</bold>
       </font>
      </property>
@@ -3373,7 +3327,7 @@
       </size>
      </property>
      <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+      <enum>Qt::Orientation::Horizontal</enum>
      </property>
     </widget>
     <widget class="QLineEdit" name="lineEditLiveWBR">
@@ -3514,9 +3468,9 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>890</y>
+     <y>970</y>
      <width>261</width>
-     <height>131</height>
+     <height>351</height>
     </rect>
    </property>
    <property name="title">
@@ -3535,7 +3489,6 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
@@ -3555,7 +3508,7 @@
       <x>0</x>
       <y>20</y>
       <width>261</width>
-      <height>101</height>
+      <height>321</height>
      </rect>
     </property>
     <widget class="QPushButton" name="btnSnapShot">
@@ -3565,7 +3518,7 @@
      <property name="geometry">
       <rect>
        <x>10</x>
-       <y>40</y>
+       <y>140</y>
        <width>131</width>
        <height>23</height>
       </rect>
@@ -3590,7 +3543,7 @@
      <property name="geometry">
       <rect>
        <x>10</x>
-       <y>70</y>
+       <y>40</y>
        <width>131</width>
        <height>23</height>
       </rect>
@@ -3617,37 +3570,15 @@
      </property>
      <property name="geometry">
       <rect>
-       <x>160</x>
-       <y>40</y>
-       <width>91</width>
+       <x>10</x>
+       <y>110</y>
+       <width>241</width>
        <height>22</height>
       </rect>
      </property>
-     <property name="minimumSize">
-      <size>
-       <width>91</width>
-       <height>22</height>
-      </size>
-     </property>
-     <property name="maximumSize">
-      <size>
-       <width>91</width>
-       <height>22</height>
-      </size>
-     </property>
      <item>
       <property name="text">
-       <string>JPG</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>PNG</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>BMP</string>
+       <string>FIT</string>
       </property>
      </item>
      <item>
@@ -3657,7 +3588,7 @@
      </item>
      <item>
       <property name="text">
-       <string>FIT</string>
+       <string>PNG</string>
       </property>
      </item>
      <item>
@@ -3670,20 +3601,20 @@
      <property name="geometry">
       <rect>
        <x>160</x>
-       <y>70</y>
+       <y>40</y>
        <width>91</width>
        <height>22</height>
       </rect>
      </property>
      <property name="minimumSize">
       <size>
-       <width>91</width>
+       <width>0</width>
        <height>22</height>
       </size>
      </property>
      <property name="maximumSize">
       <size>
-       <width>91</width>
+       <width>16777215</width>
        <height>22</height>
       </size>
      </property>
@@ -3696,19 +3627,214 @@
       <rect>
        <x>10</x>
        <y>10</y>
+       <width>241</width>
+       <height>23</height>
+      </rect>
+     </property>
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>23</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>16777215</width>
+       <height>23</height>
+      </size>
+     </property>
+     <property name="text">
+      <string>Open Save Folder</string>
+     </property>
+    </widget>
+    <widget class="QPushButton" name="pushButton_FrameCapture">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>170</y>
        <width>131</width>
        <height>23</height>
       </rect>
      </property>
      <property name="minimumSize">
       <size>
-       <width>131</width>
+       <width>0</width>
        <height>23</height>
       </size>
      </property>
      <property name="maximumSize">
       <size>
+       <width>16777215</width>
+       <height>23</height>
+      </size>
+     </property>
+     <property name="text">
+      <string>Frame Capture</string>
+     </property>
+    </widget>
+    <widget class="QComboBox" name="comboBox_FrameCaptureOption">
+     <property name="geometry">
+      <rect>
+       <x>160</x>
+       <y>170</y>
+       <width>91</width>
+       <height>22</height>
+      </rect>
+     </property>
+     <item>
+      <property name="text">
+       <string>无限</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>限定时长</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>限定帧数</string>
+      </property>
+     </item>
+    </widget>
+    <widget class="QLineEdit" name="lineEdit_FrameCaptureTime">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>200</y>
        <width>131</width>
+       <height>21</height>
+      </rect>
+     </property>
+     <property name="text">
+      <string>1</string>
+     </property>
+    </widget>
+    <widget class="QComboBox" name="comboBox_FrameCaptureUnit">
+     <property name="geometry">
+      <rect>
+       <x>160</x>
+       <y>200</y>
+       <width>91</width>
+       <height>22</height>
+      </rect>
+     </property>
+     <item>
+      <property name="text">
+       <string>second</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>minute</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>hour</string>
+      </property>
+     </item>
+    </widget>
+    <widget class="QSpinBox" name="spinBox_FrameCaptureCount">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>230</y>
+       <width>241</width>
+       <height>22</height>
+      </rect>
+     </property>
+     <property name="maximum">
+      <number>999999999</number>
+     </property>
+     <property name="value">
+      <number>1</number>
+     </property>
+    </widget>
+    <widget class="QLabel" name="label_DiskInfo">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>290</y>
+       <width>241</width>
+       <height>31</height>
+      </rect>
+     </property>
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>31</height>
+      </size>
+     </property>
+     <property name="text">
+      <string>磁盘信息：</string>
+     </property>
+     <property name="alignment">
+      <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+    <widget class="QLabel" name="label_CaptureInfo">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>260</y>
+       <width>241</width>
+       <height>31</height>
+      </rect>
+     </property>
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>31</height>
+      </size>
+     </property>
+     <property name="text">
+      <string>拍摄信息：</string>
+     </property>
+     <property name="alignment">
+      <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+    <widget class="Line" name="line">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>60</y>
+       <width>241</width>
+       <height>21</height>
+      </rect>
+     </property>
+     <property name="orientation">
+      <enum>Qt::Orientation::Horizontal</enum>
+     </property>
+    </widget>
+    <widget class="QPushButton" name="btnOpenSaveFolderFrame">
+     <property name="enabled">
+      <bool>true</bool>
+     </property>
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>80</y>
+       <width>241</width>
+       <height>23</height>
+      </rect>
+     </property>
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>23</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>16777215</width>
        <height>23</height>
       </size>
      </property>
@@ -3722,7 +3848,7 @@
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>1730</y>
+     <y>2030</y>
      <width>261</width>
      <height>291</height>
     </rect>
@@ -3766,7 +3892,6 @@
      <font>
       <family>Tahoma</family>
       <pointsize>10</pointsize>
-      <weight>75</weight>
       <bold>true</bold>
      </font>
     </property>
@@ -3785,7 +3910,7 @@
    <property name="geometry">
     <rect>
      <x>20</x>
-     <y>1980</y>
+     <y>2260</y>
      <width>111</width>
      <height>24</height>
     </rect>
@@ -3810,7 +3935,7 @@
    <property name="geometry">
     <rect>
      <x>70</x>
-     <y>1950</y>
+     <y>2230</y>
      <width>51</width>
      <height>20</height>
     </rect>
@@ -3828,14 +3953,14 @@
     </size>
    </property>
    <property name="alignment">
-    <set>Qt::AlignCenter</set>
+    <set>Qt::AlignmentFlag::AlignCenter</set>
    </property>
   </widget>
   <widget class="QPushButton" name="pushButton_SaveROI">
    <property name="geometry">
     <rect>
      <x>144</x>
-     <y>1980</y>
+     <y>2260</y>
      <width>111</width>
      <height>24</height>
     </rect>
@@ -3860,7 +3985,7 @@
    <property name="geometry">
     <rect>
      <x>190</x>
-     <y>1950</y>
+     <y>2230</y>
      <width>51</width>
      <height>20</height>
     </rect>
@@ -3878,14 +4003,14 @@
     </size>
    </property>
    <property name="alignment">
-    <set>Qt::AlignCenter</set>
+    <set>Qt::AlignmentFlag::AlignCenter</set>
    </property>
   </widget>
   <widget class="QLabel" name="label_sizex_Roi">
    <property name="geometry">
     <rect>
      <x>20</x>
-     <y>1950</y>
+     <y>2230</y>
      <width>41</width>
      <height>16</height>
     </rect>
@@ -3906,25 +4031,24 @@
     <font>
      <family>Arial</family>
      <pointsize>8</pointsize>
-     <weight>75</weight>
      <bold>true</bold>
     </font>
    </property>
    <property name="layoutDirection">
-    <enum>Qt::LeftToRight</enum>
+    <enum>Qt::LayoutDirection::LeftToRight</enum>
    </property>
    <property name="text">
     <string>Width</string>
    </property>
    <property name="alignment">
-    <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+    <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
    </property>
   </widget>
   <widget class="QLabel" name="label_sizey_Roi">
    <property name="geometry">
     <rect>
      <x>140</x>
-     <y>1950</y>
+     <y>2230</y>
      <width>41</width>
      <height>16</height>
     </rect>
@@ -3945,7 +4069,6 @@
     <font>
      <family>Arial</family>
      <pointsize>8</pointsize>
-     <weight>75</weight>
      <bold>true</bold>
     </font>
    </property>
@@ -3953,18 +4076,77 @@
     <string>Height</string>
    </property>
    <property name="alignment">
-    <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+    <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
    </property>
   </widget>
   <widget class="QComboBox" name="comboBox_RoiSaved">
    <property name="geometry">
     <rect>
      <x>20</x>
-     <y>1910</y>
+     <y>2190</y>
      <width>221</width>
      <height>22</height>
     </rect>
    </property>
+  </widget>
+  <widget class="QGroupBox" name="groupBox_cameraChooser">
+   <property name="geometry">
+    <rect>
+     <x>10</x>
+     <y>890</y>
+     <width>261</width>
+     <height>71</height>
+    </rect>
+   </property>
+   <property name="title">
+    <string/>
+   </property>
+   <widget class="QPushButton" name="head_cameraChooser">
+    <property name="geometry">
+     <rect>
+      <x>0</x>
+      <y>0</y>
+      <width>261</width>
+      <height>25</height>
+     </rect>
+    </property>
+    <property name="font">
+     <font>
+      <family>Tahoma</family>
+      <pointsize>10</pointsize>
+      <bold>true</bold>
+     </font>
+    </property>
+    <property name="text">
+     <string>  Camera Chooser</string>
+    </property>
+    <property name="checkable">
+     <bool>true</bool>
+    </property>
+    <property name="checked">
+     <bool>false</bool>
+    </property>
+   </widget>
+   <widget class="QWidget" name="widget_cameraChooser" native="true">
+    <property name="geometry">
+     <rect>
+      <x>-1</x>
+      <y>20</y>
+      <width>261</width>
+      <height>41</height>
+     </rect>
+    </property>
+    <widget class="QComboBox" name="comboBox_cameraChooser">
+     <property name="geometry">
+      <rect>
+       <x>10</x>
+       <y>10</y>
+       <width>241</width>
+       <height>22</height>
+      </rect>
+     </property>
+    </widget>
+   </widget>
   </widget>
  </widget>
  <resources/>

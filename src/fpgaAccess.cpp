@@ -98,10 +98,12 @@ uint32_t qhyReadFPGAExtend(qhyccd_handle *handle, uint16_t index, uint32_t *resu
 }
 
 // Probe only the USB model whose extended register protocol was verified.
-bool qhyReadEmmcState(qhyccd_handle *handle, const QString &cameraId, bool &supported, bool &enabled)
+bool qhyReadEmmcState(qhyccd_handle *handle, const QString &cameraId, bool &supported, bool &enabled, uint32_t *frameStatus)
 {
     supported = false;
     enabled = false;
+    if(frameStatus)
+        *frameStatus = 0;
     if(!cameraId.startsWith("QHY600M-"))
         return true;
 
@@ -113,9 +115,26 @@ bool qhyReadEmmcState(qhyccd_handle *handle, const QString &cameraId, bool &supp
         return true;
 
     supported = true;
+    if(frameStatus)
+        *frameStatus = status;
     const uint32_t mode = qhyReadFPGAExtend(handle, 700, &ret);
     if(ret != QHYCCD_SUCCESS || mode > 1U)
         return false;
     enabled = mode == 1U;
     return true;
+}
+
+// A0 initialization resets DDR and changes sensor exposure registers.
+bool qhyCanInitializeCamera(qhyccd_handle *handle, const QString &cameraId)
+{
+    bool supported = false;
+    bool enabled = false;
+    uint32_t status = 0;
+    if(!qhyReadEmmcState(handle, cameraId, supported, enabled, &status))
+        return false;
+    if(!supported || !enabled)
+        return true;
+
+    // RECORD includes exposure before the first eMMC write becomes busy.
+    return ((status >> 9) & 7U) != 1U && (status & 0x1002U) == 0U;
 }

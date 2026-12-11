@@ -9,7 +9,11 @@ win32{ QT += axcontainer }
 
 TRANSLATIONS += language/lan_zh_cn.ts \
                 language/lan_en_us.ts \
-                language/lan_ja_jp.ts
+                language/lan_ja_jp.ts \
+                language/lan_fr_fr.ts \
+                language/lan_es_es.ts \
+                language/lan_ru_ru.ts \
+                language/lan_de_de.ts
 
 RC_FILE   = myRc.rc
 
@@ -28,6 +32,7 @@ SOURCES += src/main.cpp \
     src/mcpIpcServer.cpp \
     src/mcpStdioClient.cpp \
     src/pixelMagnifier.cpp \
+    src/pixelHistogramWidget.cpp \
     src/cameraChooser.cpp \
     src/frameToolCal.cpp \
     src/frameToolCapCal.cpp \
@@ -62,9 +67,21 @@ SOURCES += src/main.cpp \
     src/toolCorrectCenter.cpp \
     src/toolTrigger.cpp \
     src/otherCameraSetup.cpp \
-    src/tools/upgrade/upgradeCenter.cpp
+    src/tools/upgrade/upgradeCenter.cpp \
+    src/frameCalibration.cpp \
+    src/highSpeedSaver.cpp \
+    src/calibrationAccumulator.cpp \
+    src/guardBuffer.cpp \
+    src/calibrationNaming.cpp \
+    src/tools/upgrade/fpgaUpgradeWorker.cpp \
+    src/tools/upgrade/thpIapWorker.cpp \
+    src/tools/upgrade/thpCyUsbTransport.cpp
 
 HEADERS  += \
+    include/frameHistogram.h \
+    include/pixelHistogramWidget.h \
+    include/imageDisplayLabel.h \
+    include/liveImageViewport.h \
     include/dllqhyccd.h \
     include/fpgaAccess.h \
     include/ezCap.h \
@@ -117,7 +134,15 @@ HEADERS  += \
     include/toolTrigger.h \
     include/windowsTimerResolution.h \
     include/otherCameraSetup.h \
-    include/tools/upgrade/upgradeCenter.h
+    include/tools/upgrade/upgradeCenter.h \
+    include/frameCalibration.h \
+    include/highSpeedSaver.h \
+    include/calibrationAccumulator.h \
+    include/guardBuffer.h \
+    include/calibrationNaming.h \
+    include/tools/upgrade/fpgaUpgradeWorker.h \
+    include/tools/upgrade/thpIapWorker.h \
+    include/tools/upgrade/thpCyUsbTransport.h
 
 FORMS    += \
     ui/ezCap.ui \
@@ -162,6 +187,7 @@ unix:{
 
 win32: {
     DEPLOY_SCRIPT = $$PWD/script/deploy_qt_runtime.bat
+    LIBS += -lsetupapi
 
     contains(QT_ARCH, i386) {
         INCLUDEPATH += -I$$PWD/include
@@ -181,8 +207,23 @@ win32: {
 #        LIBS += -L"/usr/local/lib" -lusb-1.0
     }
 
-    CONFIG(release, debug|release):QMAKE_POST_LINK += cmd /c call \"$$DEPLOY_SCRIPT\" release
-    CONFIG(debug, debug|release):QMAKE_POST_LINK += cmd /c call \"$$DEPLOY_SCRIPT\" debug
+    # Deploy into the real output dir (shadow builds put the exe in <build>/release)
+    # and copy the matching MinGW runtime DLLs next to it, otherwise a double-clicked
+    # exe picks up whatever libstdc++ happens to be first on PATH and dies on ABI mismatch.
+    DEPLOY_BASE = $$OUT_PWD
+    !isEmpty(DESTDIR): DEPLOY_BASE = $$DESTDIR
+    DEPLOY_OUT_DIR = $$DEPLOY_BASE
+    DEPLOY_OUT_DIR_DEBUG = $$DEPLOY_BASE
+    contains(CONFIG, debug_and_release) {
+        DEPLOY_OUT_DIR = $$DEPLOY_BASE/release
+        DEPLOY_OUT_DIR_DEBUG = $$DEPLOY_BASE/debug
+    }
+    DEPLOY_OUT_DIR = $$shell_path($$DEPLOY_OUT_DIR)
+    DEPLOY_OUT_DIR_DEBUG = $$shell_path($$DEPLOY_OUT_DIR_DEBUG)
+    DEPLOY_QT_BIN = $$shell_path($$[QT_INSTALL_BINS])
+
+    CONFIG(release, debug|release):QMAKE_POST_LINK += cmd /c call \"$$DEPLOY_SCRIPT\" release \"target=$$DEPLOY_OUT_DIR\" \"qtbin=$$DEPLOY_QT_BIN\"
+    CONFIG(debug, debug|release):QMAKE_POST_LINK += cmd /c call \"$$DEPLOY_SCRIPT\" debug \"target=$$DEPLOY_OUT_DIR_DEBUG\" \"qtbin=$$DEPLOY_QT_BIN\"
 }
 
 release: {

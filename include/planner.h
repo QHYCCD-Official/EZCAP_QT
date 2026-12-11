@@ -69,6 +69,8 @@ private slots:
     void on_cBox_highReadSpeed_planner_clicked();
     /*暗场模式*/
     void on_cBox_darkFrame_planner_clicked();
+    /*勾选 Disable Auto Save 时禁用自动保存格式组*/
+    void on_checkBox_disableAutoSave_toggled(bool checked);
     /*颜色条被点击*/
     void colorBar1_planner_clicked();
 
@@ -84,6 +86,9 @@ private slots:
 
     void cfwSetup_updated();
 
+    /*同时启用/禁用自动保存格式组及其中的格式下拉框*/
+    void setAutoSaveOptionsEnabled(bool enabled);
+
 protected:
     void mousePressEvent(QMouseEvent *e);
 
@@ -92,6 +97,10 @@ public:
 
     int colorSign;//记录当前颜色条颜色  1 yellow, 2 green, 3 red, 4 blue
     bool firstRowIsBais;
+
+    bool forceAverageForDark;  /*暗场工具用：本次计划按“多帧平均”采集*/
+    int  forcedSaveFormat;     /*暗场工具用：强制保存格式 0 FIT / 1 TIF / 2 PNG / 3 RAW，-1 表示不强制*/
+    QString calSaveDir;        /*暗场工具用：校正帧输出目录，空表示用默认 ./Black*/
 
 };
 

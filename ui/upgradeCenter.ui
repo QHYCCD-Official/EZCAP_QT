@@ -6,213 +6,1381 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>580</width>
-    <height>460</height>
+    <width>780</width>
+    <height>560</height>
    </rect>
   </property>
+  <property name="minimumSize">
+   <size>
+    <width>720</width>
+    <height>520</height>
+   </size>
+  </property>
   <property name="windowTitle">
-   <string>Upgrade</string>
+   <string>Camera Upgrade</string>
   </property>
-  <property name="font">
-   <font><family>Tahoma</family><pointsize>9</pointsize></font>
+  <property name="windowIcon">
+   <iconset resource="../res.qrc">
+    <normaloff>:/image/upgrade_icon.png</normaloff>:/image/upgrade_icon.png</iconset>
   </property>
-  <widget class="QPushButton" name="btnCheckOnlineUpdate">
-   <property name="geometry">
-    <rect><x>410</x><y>12</y><width>155</width><height>26</height></rect>
-   </property>
-   <property name="text">
-    <string>Check for Updates</string>
-   </property>
-  </widget>
-  <widget class="QTabWidget" name="tabWidget">
-   <property name="geometry">
-    <rect><x>10</x><y>50</y><width>560</width><height>370</height></rect>
-   </property>
-   <property name="currentIndex">
+  <layout class="QVBoxLayout" name="rootLayout">
+   <property name="spacing">
     <number>0</number>
    </property>
-   <widget class="QWidget" name="tabVersion">
-    <attribute name="title">
-     <string>Version Info</string>
-    </attribute>
-    <widget class="QLabel" name="labelFwVersionTitle">
-     <property name="geometry"><rect><x>15</x><y>15</y><width>160</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Firmware Version:</string></property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <widget class="QWidget" name="widgetHeader" native="true">
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>52</height>
+      </size>
+     </property>
+     <layout class="QHBoxLayout" name="headerLayout">
+      <property name="spacing">
+       <number>12</number>
+      </property>
+      <property name="leftMargin">
+       <number>20</number>
+      </property>
+      <property name="topMargin">
+       <number>10</number>
+      </property>
+      <property name="rightMargin">
+       <number>20</number>
+      </property>
+      <property name="bottomMargin">
+       <number>10</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="labelHeaderTitle">
+        <property name="text">
+         <string>Camera Upgrade</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="headerSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QLabel" name="labelCameraStatus">
+        <property name="text">
+         <string>No Camera Connected</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
-    <widget class="QLabel" name="labelFwVersion">
-     <property name="geometry"><rect><x>180</x><y>15</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
+   </item>
+   <item>
+    <widget class="QFrame" name="lineHeader">
+     <property name="maximumSize">
+      <size>
+       <width>16777215</width>
+       <height>1</height>
+      </size>
+     </property>
+     <property name="frameShape">
+      <enum>QFrame::NoFrame</enum>
+     </property>
     </widget>
-    <widget class="QLabel" name="labelMax10VerTitle">
-     <property name="geometry"><rect><x>15</x><y>50</y><width>160</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>MAX10 Version:</string></property>
-    </widget>
-    <widget class="QLabel" name="labelMax10Ver">
-     <property name="geometry"><rect><x>180</x><y>50</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
-    </widget>
-    <widget class="QLabel" name="labelUsbDriverVerTitle">
-     <property name="geometry"><rect><x>15</x><y>85</y><width>160</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>USB Driver Version:</string></property>
-    </widget>
-    <widget class="QLabel" name="labelUsbDriverVer">
-     <property name="geometry"><rect><x>180</x><y>85</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
-    </widget>
-    <widget class="QLabel" name="labelSdkVerTitle">
-     <property name="geometry"><rect><x>15</x><y>120</y><width>160</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>SDK Version:</string></property>
-    </widget>
-    <widget class="QLabel" name="labelSdkVer">
-     <property name="geometry"><rect><x>180</x><y>120</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
-    </widget>
-    <widget class="QPushButton" name="btnRefresh">
-     <property name="geometry"><rect><x>15</x><y>160</y><width>120</width><height>28</height></rect></property>
-     <property name="text"><string>Refresh</string></property>
-    </widget>
-    <widget class="QLabel" name="labelVersionNote">
-     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>50</height></rect></property>
-     <property name="text"><string>Note: USB driver version reading is not wired up yet and will be added together with the upgrade protocol.</string></property>
-     <property name="wordWrap"><bool>true</bool></property>
-    </widget>
-   </widget>
-   <widget class="QWidget" name="tabMainboard">
-    <attribute name="title">
-     <string>Firmware Upgrade</string>
-    </attribute>
-    <widget class="QLabel" name="labelCurMainboardVerTitle">
-     <property name="geometry"><rect><x>15</x><y>15</y><width>150</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Current Version:</string></property>
-    </widget>
-    <widget class="QLabel" name="labelCurMainboardVer">
-     <property name="geometry"><rect><x>170</x><y>15</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
-    </widget>
-    <widget class="QLabel" name="labelFpgaFileTitle">
-     <property name="geometry"><rect><x>15</x><y>50</y><width>200</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Upgrade File:</string></property>
-    </widget>
-    <widget class="QLineEdit" name="lineEditFpgaFile">
-     <property name="geometry"><rect><x>15</x><y>75</y><width>420</width><height>24</height></rect></property>
-     <property name="readOnly"><bool>true</bool></property>
-    </widget>
-    <widget class="QPushButton" name="btnBrowseFpgaFile">
-     <property name="geometry"><rect><x>445</x><y>75</y><width>100</width><height>24</height></rect></property>
-     <property name="text"><string>Browse...</string></property>
-    </widget>
-    <widget class="QPushButton" name="btnStartFpgaUpgrade">
-     <property name="geometry"><rect><x>15</x><y>115</y><width>170</width><height>28</height></rect></property>
-     <property name="text"><string>Start Upgrade</string></property>
-    </widget>
-    <widget class="QLabel" name="labelFpgaNote">
-     <property name="geometry"><rect><x>15</x><y>155</y><width>520</width><height>40</height></rect></property>
-     <property name="text"><string>Only the firmware user image can be upgraded here (the factory image is never touched). The upgrade protocol is still being integrated in this build, so Start Upgrade currently only previews the flow.</string></property>
-     <property name="wordWrap"><bool>true</bool></property>
-    </widget>
-    <widget class="QPlainTextEdit" name="plainTextEditFpgaLog">
-     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>130</height></rect></property>
-     <property name="readOnly"><bool>true</bool></property>
-    </widget>
-   </widget>
-   <widget class="QWidget" name="tabMax10">
-    <attribute name="title">
-     <string>MAX10 Upgrade</string>
-    </attribute>
-    <widget class="QLabel" name="labelCurMax10VerTitle">
-     <property name="geometry"><rect><x>15</x><y>15</y><width>150</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Current Version:</string></property>
-    </widget>
-    <widget class="QLabel" name="labelCurMax10Ver">
-     <property name="geometry"><rect><x>170</x><y>15</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
-    </widget>
-    <widget class="QLabel" name="labelMax10FileTitle">
-     <property name="geometry"><rect><x>15</x><y>50</y><width>200</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Upgrade File:</string></property>
-    </widget>
-    <widget class="QLineEdit" name="lineEditMax10File">
-     <property name="geometry"><rect><x>15</x><y>75</y><width>420</width><height>24</height></rect></property>
-     <property name="readOnly"><bool>true</bool></property>
-    </widget>
-    <widget class="QPushButton" name="btnBrowseMax10File">
-     <property name="geometry"><rect><x>445</x><y>75</y><width>100</width><height>24</height></rect></property>
-     <property name="text"><string>Browse...</string></property>
-    </widget>
-    <widget class="QPushButton" name="btnStartMax10Upgrade">
-     <property name="geometry"><rect><x>15</x><y>115</y><width>170</width><height>28</height></rect></property>
-     <property name="text"><string>Start Upgrade</string></property>
-    </widget>
-    <widget class="QLabel" name="labelMax10UpgradeNote">
-     <property name="geometry"><rect><x>15</x><y>155</y><width>520</width><height>40</height></rect></property>
-     <property name="text"><string>Only the MAX10 user image can be upgraded here (the factory image is never touched). The upgrade protocol is still being integrated in this build, so Start Upgrade currently only previews the flow.</string></property>
-     <property name="wordWrap"><bool>true</bool></property>
-    </widget>
-    <widget class="QPlainTextEdit" name="plainTextEditMax10Log">
-     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>130</height></rect></property>
-     <property name="readOnly"><bool>true</bool></property>
-    </widget>
-   </widget>
-   <widget class="QWidget" name="tabUsbDriver">
-    <attribute name="title">
-     <string>USB Driver Upgrade</string>
-    </attribute>
-    <widget class="QLabel" name="labelCurUsbDriverVerTitle">
-     <property name="geometry"><rect><x>15</x><y>15</y><width>150</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Current Version:</string></property>
-    </widget>
-    <widget class="QLabel" name="labelCurUsbDriverVer">
-     <property name="geometry"><rect><x>170</x><y>15</y><width>340</width><height>20</height></rect></property>
-     <property name="text"><string>-</string></property>
-    </widget>
-    <widget class="QLabel" name="labelFx10FileTitle">
-     <property name="geometry"><rect><x>15</x><y>50</y><width>200</width><height>20</height></rect></property>
-     <property name="font"><font><family>Tahoma</family><pointsize>9</pointsize><weight>75</weight><bold>true</bold></font></property>
-     <property name="text"><string>Upgrade File (.hex):</string></property>
-    </widget>
-    <widget class="QLineEdit" name="lineEditFx10File">
-     <property name="geometry"><rect><x>15</x><y>75</y><width>420</width><height>24</height></rect></property>
-     <property name="readOnly"><bool>true</bool></property>
-    </widget>
-    <widget class="QPushButton" name="btnBrowseFx10File">
-     <property name="geometry"><rect><x>445</x><y>75</y><width>100</width><height>24</height></rect></property>
-     <property name="text"><string>Browse...</string></property>
-    </widget>
-    <widget class="QPushButton" name="btnStartFx10Upgrade">
-     <property name="geometry"><rect><x>15</x><y>115</y><width>170</width><height>28</height></rect></property>
-     <property name="text"><string>Start Upgrade</string></property>
-    </widget>
-    <widget class="QLabel" name="labelFx10Note">
-     <property name="geometry"><rect><x>15</x><y>155</y><width>520</width><height>40</height></rect></property>
-     <property name="text"><string>This upgrades the USB driver (10G/20G/5N) user firmware only. The upgrade protocol is still being integrated in this build, so Start Upgrade currently only previews the flow.</string></property>
-     <property name="wordWrap"><bool>true</bool></property>
-    </widget>
-    <widget class="QPlainTextEdit" name="plainTextEditFx10Log">
-     <property name="geometry"><rect><x>15</x><y>200</y><width>520</width><height>130</height></rect></property>
-     <property name="readOnly"><bool>true</bool></property>
-    </widget>
-   </widget>
-   <widget class="QWidget" name="tabSd">
-    <attribute name="title">
-     <string>SD Card Upgrade</string>
-    </attribute>
-    <widget class="QLabel" name="labelSdNote">
-     <property name="geometry"><rect><x>15</x><y>15</y><width>520</width><height>100</height></rect></property>
-     <property name="text"><string>SD card upgrade model coverage is not finalized yet. Not supported in this version.</string></property>
-     <property name="wordWrap"><bool>true</bool></property>
-    </widget>
-   </widget>
-  </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="bodyLayout">
+     <property name="spacing">
+      <number>0</number>
+     </property>
+     <item>
+      <widget class="QListWidget" name="navList">
+       <property name="minimumSize">
+        <size>
+         <width>192</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>192</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="frameShape">
+        <enum>QFrame::NoFrame</enum>
+       </property>
+       <property name="horizontalScrollBarPolicy">
+        <enum>Qt::ScrollBarAlwaysOff</enum>
+       </property>
+       <property name="currentRow">
+        <number>0</number>
+       </property>
+       <item>
+        <property name="text">
+         <string>Version Info</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Firmware Upgrade</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>USB Driver</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>THP Upgrade</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>SD Card</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item>
+      <widget class="QFrame" name="lineNavDivider">
+       <property name="maximumSize">
+        <size>
+         <width>1</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="frameShape">
+        <enum>QFrame::NoFrame</enum>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QStackedWidget" name="stackedPages">
+       <property name="currentIndex">
+        <number>0</number>
+       </property>
+       <widget class="QWidget" name="pageVersion">
+        <layout class="QVBoxLayout" name="versionPageLayout">
+         <property name="spacing">
+          <number>14</number>
+         </property>
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
+         <property name="topMargin">
+          <number>20</number>
+         </property>
+         <property name="rightMargin">
+          <number>24</number>
+         </property>
+         <property name="bottomMargin">
+          <number>20</number>
+         </property>
+         <item>
+          <layout class="QVBoxLayout" name="versionHeaderLayout">
+           <property name="spacing">
+            <number>4</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="labelVersionTitle">
+             <property name="text">
+              <string>Version Info</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelVersionSubtitle">
+             <property name="text">
+              <string>View current software and camera firmware versions.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameVersionCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QVBoxLayout" name="versionCardLayout">
+            <property name="spacing">
+             <number>10</number>
+            </property>
+            <property name="leftMargin">
+             <number>18</number>
+            </property>
+            <property name="topMargin">
+             <number>16</number>
+            </property>
+            <property name="rightMargin">
+             <number>18</number>
+            </property>
+            <property name="bottomMargin">
+             <number>16</number>
+            </property>
+            <item>
+             <layout class="QHBoxLayout" name="rowFw1Layout">
+              <item>
+               <widget class="QLabel" name="labelFwVersionTitle">
+                <property name="minimumSize">
+                 <size>
+                  <width>160</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>Firmware Version</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="labelFwVersion">
+                <property name="text">
+                 <string>-</string>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                </property>
+                <property name="textInteractionFlags">
+                 <set>Qt::TextSelectableByMouse</set>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QFrame" name="lineFw2Version">
+              <property name="maximumSize">
+               <size>
+                <width>16777215</width>
+                <height>1</height>
+               </size>
+              </property>
+              <property name="frameShape">
+               <enum>QFrame::NoFrame</enum>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QWidget" name="rowFw2Version" native="true">
+              <layout class="QHBoxLayout" name="rowFw2Layout">
+               <property name="leftMargin">
+                <number>0</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>0</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="labelFw2VersionTitle">
+                 <property name="minimumSize">
+                  <size>
+                   <width>160</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                 <property name="text">
+                  <string>Firmware 2 Version</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="labelFw2Version">
+                 <property name="text">
+                  <string>-</string>
+                 </property>
+                 <property name="alignment">
+                  <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                 </property>
+                 <property name="textInteractionFlags">
+                  <set>Qt::TextSelectableByMouse</set>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QFrame" name="lineUsbVer">
+              <property name="maximumSize">
+               <size>
+                <width>16777215</width>
+                <height>1</height>
+               </size>
+              </property>
+              <property name="frameShape">
+               <enum>QFrame::NoFrame</enum>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="rowUsbVerLayout">
+              <item>
+               <widget class="QLabel" name="labelUsbDriverVerTitle">
+                <property name="minimumSize">
+                 <size>
+                  <width>160</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>USB Driver Version</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="labelUsbDriverVer">
+                <property name="text">
+                 <string>-</string>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                </property>
+                <property name="textInteractionFlags">
+                 <set>Qt::TextSelectableByMouse</set>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QFrame" name="lineSdkVer">
+              <property name="maximumSize">
+               <size>
+                <width>16777215</width>
+                <height>1</height>
+               </size>
+              </property>
+              <property name="frameShape">
+               <enum>QFrame::NoFrame</enum>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="rowSdkVerLayout">
+              <item>
+               <widget class="QLabel" name="labelSdkVerTitle">
+                <property name="minimumSize">
+                 <size>
+                  <width>160</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>SDK Version</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="labelSdkVer">
+                <property name="text">
+                 <string>-</string>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                </property>
+                <property name="textInteractionFlags">
+                 <set>Qt::TextSelectableByMouse</set>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="versionActionLayout">
+           <item>
+            <widget class="QLabel" name="labelVersionHint">
+             <property name="text">
+              <string>Connect a camera and click Refresh to update.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>false</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="versionActionSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>20</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QPushButton" name="btnRefresh">
+             <property name="minimumSize">
+              <size>
+               <width>100</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="text">
+              <string>Refresh</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <spacer name="versionBottomSpacer">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>40</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="pageFirmware">
+        <layout class="QVBoxLayout" name="firmwarePageLayout">
+         <property name="spacing">
+          <number>12</number>
+         </property>
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
+         <property name="topMargin">
+          <number>20</number>
+         </property>
+         <property name="rightMargin">
+          <number>24</number>
+         </property>
+         <property name="bottomMargin">
+          <number>20</number>
+         </property>
+         <item>
+          <layout class="QVBoxLayout" name="firmwareHeaderLayout">
+           <property name="spacing">
+            <number>4</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="labelFirmwareTitle">
+             <property name="text">
+              <string>Firmware Upgrade</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelFirmwareSubtitle">
+             <property name="text">
+              <string>Updates the camera user firmware safely. The factory recovery image is never modified.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameFwComingSoon">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QHBoxLayout" name="fwComingSoonLayout">
+            <property name="leftMargin">
+             <number>14</number>
+            </property>
+            <property name="topMargin">
+             <number>8</number>
+            </property>
+            <property name="rightMargin">
+             <number>14</number>
+            </property>
+            <property name="bottomMargin">
+             <number>8</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelFwComingSoon">
+              <property name="text">
+               <string>Coming Soon: Camera firmware online upgrade is reserved for an upcoming release.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameFwStatusCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QVBoxLayout" name="fwStatusCardLayout">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <property name="leftMargin">
+             <number>16</number>
+            </property>
+            <property name="topMargin">
+             <number>12</number>
+            </property>
+            <property name="rightMargin">
+             <number>16</number>
+            </property>
+            <property name="bottomMargin">
+             <number>12</number>
+            </property>
+            <item>
+             <layout class="QHBoxLayout" name="rowCurFw1Layout">
+              <item>
+               <widget class="QLabel" name="labelCurMainboardVerTitle">
+                <property name="text">
+                 <string>Current Version</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="labelCurMainboardVer">
+                <property name="text">
+                 <string>-</string>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QFrame" name="lineCurFw2Ver">
+              <property name="maximumSize">
+               <size>
+                <width>16777215</width>
+                <height>1</height>
+               </size>
+              </property>
+              <property name="frameShape">
+               <enum>QFrame::NoFrame</enum>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QWidget" name="rowCurFw2Ver" native="true">
+              <layout class="QHBoxLayout" name="rowCurFw2Layout">
+               <property name="leftMargin">
+                <number>0</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>0</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="labelCurFw2VerTitle">
+                 <property name="text">
+                  <string>Firmware 2 Version</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="labelCurFw2Ver">
+                 <property name="text">
+                  <string>-</string>
+                 </property>
+                 <property name="alignment">
+                  <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameFwFileCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QVBoxLayout" name="fwFileCardLayout">
+            <property name="spacing">
+             <number>10</number>
+            </property>
+            <property name="leftMargin">
+             <number>16</number>
+            </property>
+            <property name="topMargin">
+             <number>14</number>
+            </property>
+            <property name="rightMargin">
+             <number>16</number>
+            </property>
+            <property name="bottomMargin">
+             <number>14</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelFpgaFileTitle">
+              <property name="text">
+               <string>Upgrade File</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="fwFile1Row">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="lineEditFpgaFile">
+                <property name="readOnly">
+                 <bool>true</bool>
+                </property>
+                <property name="placeholderText">
+                 <string>Select firmware upgrade file...</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="btnBrowseFpgaFile">
+                <property name="minimumSize">
+                 <size>
+                  <width>92</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>Browse...</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QWidget" name="widgetFwFile2" native="true">
+              <layout class="QVBoxLayout" name="fwFile2Layout">
+               <property name="spacing">
+                <number>6</number>
+               </property>
+               <property name="leftMargin">
+                <number>0</number>
+               </property>
+               <property name="topMargin">
+                <number>4</number>
+               </property>
+               <property name="rightMargin">
+                <number>0</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="labelFwFile2Title">
+                 <property name="text">
+                  <string>Upgrade File 2</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="fwFile2Row">
+                 <property name="spacing">
+                  <number>8</number>
+                 </property>
+                 <item>
+                  <widget class="QLineEdit" name="lineEditFwFile2">
+                   <property name="readOnly">
+                    <bool>true</bool>
+                   </property>
+                   <property name="placeholderText">
+                    <string>Select second firmware file (optional)...</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnBrowseFwFile2">
+                   <property name="minimumSize">
+                    <size>
+                     <width>92</width>
+                     <height>0</height>
+                    </size>
+                   </property>
+                   <property name="text">
+                    <string>Browse...</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+              </layout>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="fwActionLayout">
+           <item>
+            <widget class="QProgressBar" name="progressBarFpga">
+             <property name="value">
+              <number>0</number>
+             </property>
+             <property name="format">
+              <string notr="true">%p%</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="btnStartFpgaUpgrade">
+             <property name="minimumSize">
+              <size>
+               <width>132</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="text">
+              <string>Start Upgrade</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QLabel" name="labelFpgaProgress">
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPlainTextEdit" name="plainTextEditFpgaLog">
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="pageUsbDriver">
+        <layout class="QVBoxLayout" name="usbPageLayout">
+         <property name="spacing">
+          <number>12</number>
+         </property>
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
+         <property name="topMargin">
+          <number>20</number>
+         </property>
+         <property name="rightMargin">
+          <number>24</number>
+         </property>
+         <property name="bottomMargin">
+          <number>20</number>
+         </property>
+         <item>
+          <layout class="QVBoxLayout" name="usbHeaderLayout">
+           <property name="spacing">
+            <number>4</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="labelUsbTitle">
+             <property name="text">
+              <string>USB Driver Upgrade</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelUsbSubtitle">
+             <property name="text">
+              <string>Updates the camera USB controller firmware (10G / 20G / 5N).</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameUsbComingSoon">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QHBoxLayout" name="usbComingSoonLayout">
+            <property name="leftMargin">
+             <number>14</number>
+            </property>
+            <property name="topMargin">
+             <number>8</number>
+            </property>
+            <property name="rightMargin">
+             <number>14</number>
+            </property>
+            <property name="bottomMargin">
+             <number>8</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelUsbComingSoon">
+              <property name="text">
+               <string>Coming Soon: USB driver firmware upgrade is reserved for an upcoming release.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameUsbStatusCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QHBoxLayout" name="usbStatusCardLayout">
+            <property name="leftMargin">
+             <number>16</number>
+            </property>
+            <property name="topMargin">
+             <number>12</number>
+            </property>
+            <property name="rightMargin">
+             <number>16</number>
+            </property>
+            <property name="bottomMargin">
+             <number>12</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelCurUsbDriverVerTitle">
+              <property name="text">
+               <string>Current Version</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="labelCurUsbDriverVer">
+              <property name="text">
+               <string>-</string>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignRight|Qt::AlignVCenter</set>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameUsbFileCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QVBoxLayout" name="usbFileCardLayout">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <property name="leftMargin">
+             <number>16</number>
+            </property>
+            <property name="topMargin">
+             <number>14</number>
+            </property>
+            <property name="rightMargin">
+             <number>16</number>
+            </property>
+            <property name="bottomMargin">
+             <number>14</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelFx10FileTitle">
+              <property name="text">
+               <string>Upgrade File (.hex)</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="usbFileRow">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="lineEditFx10File">
+                <property name="readOnly">
+                 <bool>true</bool>
+                </property>
+                <property name="placeholderText">
+                 <string>Select Intel HEX (.hex) file...</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="btnBrowseFx10File">
+                <property name="minimumSize">
+                 <size>
+                  <width>92</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>Browse...</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="labelFx10FileHint">
+              <property name="text">
+               <string>Select an Intel HEX (.hex) firmware file.</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="usbActionLayout">
+           <item>
+            <spacer name="usbActionSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QPushButton" name="btnStartFx10Upgrade">
+             <property name="minimumSize">
+              <size>
+               <width>132</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="text">
+              <string>Start Upgrade</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QPlainTextEdit" name="plainTextEditFx10Log">
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="pageThp">
+        <layout class="QVBoxLayout" name="thpPageLayout">
+         <property name="spacing">
+          <number>12</number>
+         </property>
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
+         <property name="topMargin">
+          <number>20</number>
+         </property>
+         <property name="rightMargin">
+          <number>24</number>
+         </property>
+         <property name="bottomMargin">
+          <number>20</number>
+         </property>
+         <item>
+          <layout class="QVBoxLayout" name="thpHeaderLayout">
+           <property name="spacing">
+            <number>4</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="labelThpTitle">
+             <property name="text">
+              <string>THP Sensor Upgrade</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelThpSubtitle">
+             <property name="text">
+              <string>Online firmware upgrade for the GD32 temperature, humidity, and pressure sensor board.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameThpStatusCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QHBoxLayout" name="thpStatusCardLayout">
+            <property name="spacing">
+             <number>12</number>
+            </property>
+            <property name="leftMargin">
+             <number>16</number>
+            </property>
+            <property name="topMargin">
+             <number>12</number>
+            </property>
+            <property name="rightMargin">
+             <number>16</number>
+            </property>
+            <property name="bottomMargin">
+             <number>12</number>
+            </property>
+            <item>
+             <layout class="QVBoxLayout" name="thpStatusInfoLayout">
+              <property name="spacing">
+               <number>4</number>
+              </property>
+              <item>
+               <layout class="QHBoxLayout" name="thpStatusTopRow">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="labelThpStatusTitle">
+                  <property name="text">
+                   <string>Sensor Board Status</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="labelThpStatusBadge">
+                  <property name="text">
+                   <string>Disconnected</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="thpStatusBadgeSpacer">
+                  <property name="orientation">
+                   <enum>Qt::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>20</width>
+                    <height>10</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <widget class="QLabel" name="labelThpBoardInfo">
+                <property name="text">
+                 <string>Connect a camera to check sensor board status.</string>
+                </property>
+                <property name="wordWrap">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QPushButton" name="btnCheckThpStatus">
+              <property name="minimumSize">
+               <size>
+                <width>108</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Check Status</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameThpFileCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QVBoxLayout" name="thpFileCardLayout">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <property name="leftMargin">
+             <number>16</number>
+            </property>
+            <property name="topMargin">
+             <number>14</number>
+            </property>
+            <property name="rightMargin">
+             <number>16</number>
+            </property>
+            <property name="bottomMargin">
+             <number>14</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelThpFileTitle">
+              <property name="text">
+               <string>Upgrade Package (*_iap.bin)</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="thpFileRow">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="lineEditThpFile">
+                <property name="readOnly">
+                 <bool>true</bool>
+                </property>
+                <property name="placeholderText">
+                 <string>Select THPSensor *_iap.bin firmware package...</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="btnBrowseThpFile">
+                <property name="minimumSize">
+                 <size>
+                  <width>92</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>Browse...</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="labelThpFileHint">
+              <property name="text">
+               <string>Only *_iap.bin packages are accepted (factory binaries are blocked automatically).</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="thpActionLayout">
+           <property name="spacing">
+            <number>12</number>
+           </property>
+           <item>
+            <widget class="QProgressBar" name="progressBarThp">
+             <property name="value">
+              <number>0</number>
+             </property>
+             <property name="format">
+              <string>%p%</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="btnStartThpUpgrade">
+             <property name="minimumSize">
+              <size>
+               <width>132</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="text">
+              <string>Start Upgrade</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QPlainTextEdit" name="plainTextEditThpLog">
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+       <widget class="QWidget" name="pageSd">
+        <layout class="QVBoxLayout" name="sdPageLayout">
+         <property name="spacing">
+          <number>14</number>
+         </property>
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
+         <property name="topMargin">
+          <number>20</number>
+         </property>
+         <property name="rightMargin">
+          <number>24</number>
+         </property>
+         <property name="bottomMargin">
+          <number>20</number>
+         </property>
+         <item>
+          <layout class="QVBoxLayout" name="sdHeaderLayout">
+           <property name="spacing">
+            <number>4</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="labelSdTitle">
+             <property name="text">
+              <string>SD Card Upgrade</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelSdSubtitle">
+             <property name="text">
+              <string>Incremental system upgrade for cameras with an internal SD card.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameSdComingSoon">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QHBoxLayout" name="sdComingSoonLayout">
+            <property name="leftMargin">
+             <number>14</number>
+            </property>
+            <property name="topMargin">
+             <number>8</number>
+            </property>
+            <property name="rightMargin">
+             <number>14</number>
+            </property>
+            <property name="bottomMargin">
+             <number>8</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelSdComingSoon">
+              <property name="text">
+               <string>Coming Soon: SD card incremental upgrade is reserved for an upcoming release.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="frameSdCard">
+           <property name="frameShape">
+            <enum>QFrame::NoFrame</enum>
+           </property>
+           <layout class="QVBoxLayout" name="sdCardLayout">
+            <property name="leftMargin">
+             <number>18</number>
+            </property>
+            <property name="topMargin">
+             <number>18</number>
+            </property>
+            <property name="rightMargin">
+             <number>18</number>
+            </property>
+            <property name="bottomMargin">
+             <number>18</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="labelSdNote">
+              <property name="text">
+               <string>SD card incremental upgrade is not available in this version.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <spacer name="sdBottomSpacer">
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>40</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </widget>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
  </widget>
- <resources/>
+ <resources>
+  <include location="../res.qrc"/>
+ </resources>
  <connections/>
 </ui>
